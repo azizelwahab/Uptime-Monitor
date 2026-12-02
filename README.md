@@ -1,6 +1,6 @@
 # Uptime Monitor
 
-Uptime Monitor is a local backend foundation for a service that will check user-defined URLs on a schedule. Module 1 provides the infrastructure, database schema, outbound HTTP safeguards, and identifiers. Module 2 adds user authentication. The API exposes health and authentication endpoints, and the worker processes a scheduled heartbeat. Monitor management, incident transitions and alert delivery are later-module features.
+Uptime Monitor is a local backend for scheduling uptime checks. The API manages accounts and monitors and the worker reconciles Redis schedules with PostgreSQL. The worker also processes a scheduled heartbeat. HTTP check execution, incident transitions and alert delivery follow in Module 4.
 
 ## Architecture
 
@@ -59,6 +59,14 @@ User responses contain `id`, `email`, and `createdAt`. Registration requires at 
 Access tokens use HS256 and default to 900 seconds. `JWT_EXPIRES_SECONDS` accepts a shorter lifetime. Refresh tokens are random, opaque, and stored as SHA-256 hashes. Each successful rotation replaces the refresh token and starts a new refresh expiry interval. Send each refresh token once and replace it client-side with the returned value. Reusing a rotated or revoked token invalidates the entire login session, including any successor already issued. Other login sessions stay valid. Logout is idempotent. Already-issued access tokens remain valid until they expire.
 
 Authentication writes share a 30-request, 15-minute per-IP limit in the API process. The limit resets on process restart. The local Compose API uses HTTP on loopback. Use HTTPS for authentication traffic outside that environment.
+
+## Monitors
+
+All monitor requests use an access token in the `Authorization` header. Create a monitor with `POST /api/v1/monitors` and a JSON object containing `name`, `url` and `intervalSeconds`. Optional fields are `timeoutMs` and `expectedStatus` (default 200). The timeout must be shorter than the interval. The API checks that every resolved IP is public before accepting a hostname.
+
+`GET /api/v1/monitors` accepts `limit` (1–100) and `offset` (0–10,000) and returns `monitors` and `nextOffset`. Use `GET`, `PATCH` or `DELETE` on `/api/v1/monitors/:id` for an individual monitor. PATCH accepts the same configuration fields as POST. Monitor responses include health status and timestamps. New monitors start as `unknown`.
+
+PostgreSQL saves each write before Redis synchronization. A successful create returns `201`; update and delete return `200`. Each response includes `schedulerSync: "synced"` or `"pending"`. Pending means the write persisted and the worker will retry synchronization. The worker reconciles at startup and every 30 seconds. It restores missing schedules, removes orphan schedules, and corrects outdated configuration. Each scheduler carries only the monitor ID and revision. BullMQ owns occurrence IDs. These schedules will be consumed in Module 4.
 
 ## Migrations and checks
 

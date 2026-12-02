@@ -1,8 +1,14 @@
 const { rmSync } = require('node:fs');
 const { parseEnv } = require('./config/env');
+const { createPool } = require('./config/postgres');
 const { createRedis } = require('./config/redis');
 const { ensureHealthSchedule } = require('./queues/health');
 const { startHealthWorker, heartbeatFile } = require('./workers/health');
+const {
+  openMonitorQueue,
+  createMonitorScheduler,
+  startSchedulerReconciliation,
+} = require('./queues/monitors');
 const logger = require('./utils/logger');
 
 async function start() {
@@ -22,16 +28,30 @@ async function start() {
   const connection = createRedis(config, { worker: true });
   const worker = startHealthWorker(connection);
   worker.on('error', (error) => logger.error('worker.error', error));
+  const pool = createPool(config);
+  const producer = createRedis(config, { producer: true });
+  const queue = openMonitorQueue(producer);
+  let stopReconciliation;
+  const beginReconciliation = () => {
+    stopReconciliation = startSchedulerReconciliation(
+      createMonitorScheduler(pool, queue, producer),
+    );
+  };
+  producer.once('ready', beginReconciliation);
 
   const close = async () => {
     try {
-      await worker.close();
+      producer.off('ready', beginReconciliation);
+      await Promise.all([worker.close(), stopReconciliation?.()]);
+      await queue.close();
+      await pool.end();
       rmSync(heartbeatFile, { force: true });
     } catch (error) {
       logger.error('worker.shutdown', error);
       process.exitCode = 1;
     } finally {
       connection.disconnect();
+      producer.disconnect();
     }
   };
   process.once('SIGINT', close);

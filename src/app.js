@@ -1,9 +1,16 @@
 const express = require('express');
 const helmet = require('helmet');
 const { createAuthRouter } = require('./routes/auth');
+const { createMonitorRouter } = require('./routes/monitors');
 const { HttpError, handleError } = require('./middleware/errors');
 
-function createApp({ checkReadiness, auth, authLimit, production = false }) {
+function createApp({
+  checkReadiness,
+  auth,
+  authLimit,
+  monitors,
+  production = false,
+}) {
   const app = express();
   app.use(
     helmet({
@@ -25,6 +32,7 @@ function createApp({ checkReadiness, auth, authLimit, production = false }) {
     }
   });
   if (auth) app.use('/api/v1/auth', createAuthRouter(auth, authLimit));
+  if (monitors) app.use('/api/v1/monitors', createMonitorRouter(monitors));
   app.use((_request, _response, next) =>
     next(new HttpError(404, 'NOT_FOUND', 'Route not found')),
   );
