@@ -3,8 +3,7 @@ const { createPool } = require('../config/postgres');
 const { createMongo } = require('../config/mongodb');
 const { createRedis } = require('../config/redis');
 
-function createReadiness(config) {
-  const pg = createPool(config);
+function createReadiness(config, pg = createPool(config)) {
   const mongo = createMongo(config);
   const redis = createRedis(config);
   const smtp = nodemailer.createTransport({

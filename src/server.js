@@ -1,5 +1,8 @@
 const { parseEnv } = require('./config/env');
+const { createPool } = require('./config/postgres');
 const { createReadiness } = require('./services/readiness');
+const { createAuthRepository } = require('./repositories/auth');
+const { createAuthService } = require('./services/auth');
 const { createApp } = require('./app');
 const logger = require('./utils/logger');
 
@@ -17,12 +20,14 @@ async function closeServer(server, closeReadiness, graceMs = 5000) {
 
 function start() {
   const config = parseEnv();
-  const readiness = createReadiness(config);
-  const server = createApp({ checkReadiness: readiness.check }).listen(
-    config.PORT,
-    config.HOST,
-    () => logger.info('api.listening'),
-  );
+  const pool = createPool(config);
+  const readiness = createReadiness(config, pool);
+  const auth = createAuthService(createAuthRepository(pool), config);
+  const server = createApp({
+    checkReadiness: readiness.check,
+    auth,
+    production: config.NODE_ENV === 'production',
+  }).listen(config.PORT, config.HOST, () => logger.info('api.listening'));
   let closing;
   const close = () => {
     closing ??= closeServer(server, readiness.close).catch((error) => {
@@ -43,7 +48,9 @@ if (require.main === module) {
   try {
     start();
   } catch (error) {
-    console.error(error.message);
+    if (error.message.startsWith('Invalid environment:'))
+      console.error(error.message);
+    else logger.error('api.startup', { name: 'Error' });
     process.exitCode = 1;
   }
 }

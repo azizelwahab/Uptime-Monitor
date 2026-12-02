@@ -30,6 +30,7 @@ test.each([
   ['MAX_MONITORS_PER_USER', ''],
   ['MIN_CHECK_INTERVAL_SECONDS', '1.5'],
   ['JWT_EXPIRES_SECONDS', '0'],
+  ['JWT_EXPIRES_SECONDS', '901'],
   ['REFRESH_TOKEN_EXPIRES_SECONDS', '0'],
 ])('rejects invalid %s and reports the field', (field, value) => {
   expect(() => parseEnv({ ...sample, [field]: value })).toThrow(field);

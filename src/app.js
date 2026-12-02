@@ -1,8 +1,18 @@
 const express = require('express');
+const helmet = require('helmet');
+const { createAuthRouter } = require('./routes/auth');
+const { HttpError, handleError } = require('./middleware/errors');
 
-function createApp({ checkReadiness }) {
+function createApp({ checkReadiness, auth, authLimit, production = false }) {
   const app = express();
-  app.disable('x-powered-by');
+  app.use(
+    helmet({
+      strictTransportSecurity: production,
+      contentSecurityPolicy: {
+        directives: { upgradeInsecureRequests: production ? [] : null },
+      },
+    }),
+  );
   app.get('/health/live', (_request, response) =>
     response.json({ status: 'ok' }),
   );
@@ -14,6 +24,11 @@ function createApp({ checkReadiness }) {
       response.status(503).json({ status: 'unavailable' });
     }
   });
+  if (auth) app.use('/api/v1/auth', createAuthRouter(auth, authLimit));
+  app.use((_request, _response, next) =>
+    next(new HttpError(404, 'NOT_FOUND', 'Route not found')),
+  );
+  app.use(handleError);
   return app;
 }
 

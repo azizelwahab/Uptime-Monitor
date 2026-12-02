@@ -25,7 +25,7 @@ const schema = z
     MONGODB_DB: z.string().regex(/^[a-zA-Z0-9_-]+$/),
     REDIS_URL: url('redis:', 'rediss:'),
     JWT_SECRET: z.string().trim().min(16),
-    JWT_EXPIRES_SECONDS: integer(1, 86400).default(900),
+    JWT_EXPIRES_SECONDS: integer(1, 900).default(900),
     REFRESH_TOKEN_EXPIRES_SECONDS: integer(1, 31536000).default(2592000),
     SMTP_HOST: z.string().trim().min(1),
     SMTP_PORT: integer(1, 65535).default(1025),

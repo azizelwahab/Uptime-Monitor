@@ -1,13 +1,13 @@
 # Uptime Monitor
 
-Uptime Monitor is a local backend foundation for a service that will check user-defined URLs on a schedule. The planned monitor policy opens an incident after three consecutive failures and sends failure and recovery alerts. Module 1 provides the infrastructure, database schema, outbound HTTP safeguards, and identifiers. The API exposes health endpoints, and the worker processes a scheduled heartbeat. Authentication endpoints, monitor management, incident transitions and alert delivery are later-module features.
+Uptime Monitor is a local backend foundation for a service that will check user-defined URLs on a schedule. Module 1 provides the infrastructure, database schema, outbound HTTP safeguards, and identifiers. Module 2 adds user authentication. The API exposes health and authentication endpoints, and the worker processes a scheduled heartbeat. Monitor management, incident transitions and alert delivery are later-module features.
 
 ## Architecture
 
 - The Express 5 API exposes `GET /health/live` and `GET /health/ready`. Readiness checks PostgreSQL, MongoDB, Redis and Mailpit SMTP.
 - The separate BullMQ worker consumes a heartbeat created with the Job Schedulers API. The worker health check verifies recent job processing. The Compose stack runs one worker replica.
 - PostgreSQL 16 stores relational state using raw SQL and `pg`. MongoDB 7 stores check telemetry. Redis 7 backs BullMQ. Mailpit captures development email locally.
-- The code uses JavaScript and CommonJS, Zod for environment validation, JWT and bcrypt dependencies for future authentication, Jest and Supertest for tests, and ESLint and Prettier for code quality. Docker Compose runs the local services.
+- The code uses JavaScript and CommonJS, Zod for environment and request validation, Helmet for HTTP security headers, bcrypt and JWT for authentication, Jest and Supertest for tests, and ESLint and Prettier for code quality. Docker Compose runs the local services.
 
 ## Setup
 
@@ -44,6 +44,22 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 
 Keep the generated key in your local environment or `.env`. Production mode requires a 32-byte key encoded as hex or base64url and rejects the development key and low-diversity strings. Use the generator to obtain actual entropy.
 
+## Authentication
+
+| Method and path              | Input                                 | Success response                                                 |
+| ---------------------------- | ------------------------------------- | ---------------------------------------------------------------- |
+| `POST /api/v1/auth/register` | JSON with `email` and `password`      | `201` with `{ user }`                                            |
+| `POST /api/v1/auth/login`    | JSON with `email` and `password`      | `200` with `{ accessToken, refreshToken, tokenType, expiresIn }` |
+| `POST /api/v1/auth/refresh`  | JSON with `refreshToken`              | `200` with a new access token and refresh token                  |
+| `POST /api/v1/auth/logout`   | JSON with `refreshToken`              | `204` after revoking the associated session family               |
+| `GET /api/v1/auth/me`        | `Authorization: Bearer <accessToken>` | `200` with the authenticated user's `{ user }`                   |
+
+User responses contain `id`, `email`, and `createdAt`. Registration requires at least 12 characters and both credential endpoints enforce bcrypt's 72-byte limit. Login returns the same `401` for an unknown email and an incorrect password. Auth responses use `Cache-Control: no-store` and error responses use `{ error: { code, message } }`.
+
+Access tokens use HS256 and default to 900 seconds. `JWT_EXPIRES_SECONDS` accepts a shorter lifetime. Refresh tokens are random, opaque, and stored as SHA-256 hashes. Each successful rotation replaces the refresh token and starts a new refresh expiry interval. Send each refresh token once and replace it client-side with the returned value. Reusing a rotated or revoked token invalidates the entire login session, including any successor already issued. Other login sessions stay valid. Logout is idempotent. Already-issued access tokens remain valid until they expire.
+
+Authentication writes share a 30-request, 15-minute per-IP limit in the API process. The limit resets on process restart. The local Compose API uses HTTP on loopback. Use HTTPS for authentication traffic outside that environment.
+
 ## Migrations and checks
 
 Compose runs the one-shot `migrate` service before starting the API and worker. Each SQL file is applied in a transaction under a PostgreSQL advisory lock and recorded in `schema_migrations`. The runner then ensures MongoDB's unique check ID and 30-day TTL indexes. Retrying after a MongoDB error skips SQL migrations already committed.
@@ -58,7 +74,7 @@ docker compose run --rm api npm run test:integration
 docker compose exec worker node scripts/worker-health.js
 ```
 
-The second migration run should report an empty list of applied SQL files. The infrastructure suite uses the local Compose services, inserts transactional PostgreSQL fixtures, and cleans up its MongoDB fixture. The default suite uses test doubles and local sockets. For native services, point the sample settings at your local instances and use `npm run migrate`, `npm start`, `npm run worker`, and `npm run test:integration`.
+The second migration run should report an empty list of applied SQL files. The infrastructure and authentication suites use the local Compose services and clean up their test fixtures. The default suite uses test doubles and local sockets. For native services, point the sample settings at your local instances and use `npm run migrate`, `npm start`, `npm run worker`, and `npm run test:integration`.
 
 ## Security and data integrity
 
@@ -66,7 +82,7 @@ The second migration run should report an empty list of applied SQL files. The i
 - The databases and SMTP socket stay on the Compose network. Use this configuration locally. The Compose MongoDB and Redis instances rely on local network isolation.
 - `appendCheckResult` inserts immutable telemetry through the application repository and treats a duplicate check ID as already recorded. TTL removal is asynchronous. Direct database users retain ordinary write privileges in the local deployment.
 - `scheduledCheckId` takes the monitor ID and the immutable BullMQ scheduler occurrence ID, typically `job.id`. BullMQ generates its own scheduler IDs. The application derives its own colon-free identifier for storage. `incidentAlertJobId` hashes the incident, channel and failure or recovery event into a colon-free custom alert job ID.
-- PostgreSQL's partial unique index permits one open incident per monitor. Monitor state includes the last processed occurrence and check timestamp. Refresh tokens have a family identifier and a revocation timestamp to support future rotation and reuse handling.
+- PostgreSQL's partial unique index permits one open incident per monitor. Monitor state includes the last processed occurrence and check timestamp. Authentication uses the existing case-insensitive email index and refresh-token schema. Rotation and logout acquire the same user-row lock. Replay detection commits family revocation before returning `401`.
 - API shutdown stops accepting requests and gives open HTTP connections five seconds to drain before closing them and releasing service clients. Jest-specific overrides pin patched `glob` and `minimatch` versions pending compatible upstream dependency updates.
 
 ## Known limitations
