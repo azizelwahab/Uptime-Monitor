@@ -117,7 +117,15 @@ function createMonitorRepository(pool, maxPerUser) {
     return rowCount === 1;
   }
 
-  return { create, list, get, update, remove };
+  async function incidents(userId, id, { offset, limit }) {
+    const { rows } = await pool.query(
+      'SELECT i.id, i.opened_at AS "openedAt", i.resolved_at AS "resolvedAt", i.failure_reason AS "failure" FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE m.id = $1 AND m.user_id = $2 ORDER BY i.opened_at DESC, i.id DESC LIMIT $3 OFFSET $4',
+      [id, userId, limit + 1, offset],
+    );
+    return rows;
+  }
+
+  return { create, list, get, update, remove, incidents };
 }
 
 module.exports = { createMonitorRepository };

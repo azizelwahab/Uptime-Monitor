@@ -1,0 +1,47 @@
+const { Queue } = require('bullmq');
+const { incidentAlertJobId } = require('../utils/checkId');
+const logger = require('../utils/logger');
+
+const alertQueueName = 'monitor-alerts';
+
+function openAlertQueue(connection) {
+  const queue = new Queue(alertQueueName, { connection });
+  queue.on('error', (error) => logger.error('alert.queue', error));
+  return queue;
+}
+
+function createAlertDispatcher(pool, queue) {
+  return async ({ monitor, incident, event }) => {
+    const {
+      rows: [user],
+    } = await pool.query('SELECT email FROM users WHERE id = $1', [
+      monitor.user_id,
+    ]);
+    if (!user) return;
+    // The account is the default email channel. Query strings may contain credentials.
+    const url = new URL(monitor.url);
+    url.search = '';
+    url.hash = '';
+    url.username = '';
+    url.password = '';
+    const payload = {
+      to: user.email,
+      name: monitor.name,
+      target: url.href,
+      event,
+      incidentId: incident.id,
+      openedAt: incident.opened_at.toISOString(),
+      resolvedAt: incident.resolved_at?.toISOString() ?? null,
+      failure: incident.failure_reason,
+    };
+    await queue.add('email-alert', payload, {
+      jobId: incidentAlertJobId(incident.id, monitor.user_id, event),
+      attempts: 4,
+      backoff: { type: 'exponential', delay: 2000 },
+      removeOnComplete: { age: 86400 * 30, count: 5000 },
+      removeOnFail: { age: 86400 * 30, count: 5000 },
+    });
+  };
+}
+
+module.exports = { alertQueueName, openAlertQueue, createAlertDispatcher };

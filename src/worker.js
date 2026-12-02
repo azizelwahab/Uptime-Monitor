@@ -1,14 +1,25 @@
 const { rmSync } = require('node:fs');
+const { Worker } = require('bullmq');
 const { parseEnv } = require('./config/env');
 const { createPool } = require('./config/postgres');
 const { createRedis } = require('./config/redis');
+const { createMongo, checkResults } = require('./config/mongodb');
 const { ensureHealthSchedule } = require('./queues/health');
 const { startHealthWorker, heartbeatFile } = require('./workers/health');
 const {
   openMonitorQueue,
   createMonitorScheduler,
   startSchedulerReconciliation,
+  queueName,
 } = require('./queues/monitors');
+const {
+  alertQueueName,
+  openAlertQueue,
+  createAlertDispatcher,
+} = require('./queues/alerts');
+const { createCheckProcessor } = require('./services/checks');
+const { createWorkerMetrics } = require('./services/metrics');
+const { createSmtp, createEmailProcessor } = require('./workers/alerts');
 const logger = require('./utils/logger');
 
 async function start() {
@@ -31,6 +42,41 @@ async function start() {
   const pool = createPool(config);
   const producer = createRedis(config, { producer: true });
   const queue = openMonitorQueue(producer);
+  const alertQueue = openAlertQueue(producer);
+  const mongo = createMongo(config);
+  const smtp = createSmtp(config);
+  const record = createWorkerMetrics(producer);
+  const check = createCheckProcessor({
+    pool,
+    collection: checkResults(mongo, config),
+    dispatchAlert: createAlertDispatcher(pool, alertQueue),
+    record,
+  });
+  const checks = new Worker(
+    queueName,
+    async (job) => {
+      try {
+        await check(job);
+      } catch (error) {
+        logger.error('monitor.check_infrastructure', error);
+        throw new Error('Monitoring infrastructure failure', { cause: error });
+      }
+    },
+    { connection, concurrency: 5 },
+  );
+  const alerts = new Worker(
+    alertQueueName,
+    createEmailProcessor(smtp, config.SMTP_FROM),
+    { connection, concurrency: 2 },
+  );
+  for (const [process, kind] of [
+    [checks, 'check'],
+    [alerts, 'alert'],
+  ]) {
+    process.on('error', (error) => logger.error(kind + '.worker_error', error));
+    process.on('completed', () => void record(kind + '_jobs_completed_total'));
+    process.on('failed', () => void record(kind + '_jobs_failed_total'));
+  }
   let stopReconciliation;
   const beginReconciliation = () => {
     stopReconciliation = startSchedulerReconciliation(
@@ -39,12 +85,21 @@ async function start() {
   };
   producer.once('ready', beginReconciliation);
 
+  let closing = false;
   const close = async () => {
+    if (closing) return;
+    closing = true;
     try {
       producer.off('ready', beginReconciliation);
-      await Promise.all([worker.close(), stopReconciliation?.()]);
-      await queue.close();
-      await pool.end();
+      await Promise.all([
+        worker.close(),
+        checks.close(),
+        alerts.close(),
+        stopReconciliation?.(),
+      ]);
+      await Promise.all([queue.close(), alertQueue.close()]);
+      await Promise.all([pool.end(), mongo.close()]);
+      smtp.close();
       rmSync(heartbeatFile, { force: true });
     } catch (error) {
       logger.error('worker.shutdown', error);

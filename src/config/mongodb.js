@@ -14,6 +14,10 @@ function checkResults(client, config) {
 
 async function ensureCheckIndexes(collection) {
   await collection.createIndex(
+    { monitorId: 1, scheduledAt: -1, checkId: -1 },
+    { name: 'monitor_check_history' },
+  );
+  await collection.createIndex(
     { checkId: 1 },
     { name: 'check_id_unique', unique: true },
   );

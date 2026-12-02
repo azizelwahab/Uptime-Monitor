@@ -20,11 +20,19 @@ function idFor(request) {
   return parsed.data;
 }
 
+function pageFor(request) {
+  const page = pagination.safeParse(request.query);
+  if (!page.success)
+    throw new HttpError(400, 'INVALID_REQUEST', 'Invalid pagination');
+  return page.data;
+}
+
 function createMonitorRouter({
   verifyAccess,
   repository,
   scheduler,
   config,
+  telemetry,
   validateTarget = validateMonitorTarget,
 }) {
   const router = express.Router();
@@ -59,11 +67,39 @@ function createMonitorRouter({
   );
 
   router.get('/', async (request, response) => {
-    const page = pagination.safeParse(request.query);
-    if (!page.success)
-      throw new HttpError(400, 'INVALID_REQUEST', 'Invalid pagination');
-    response.json(await repository.list(request.userId, page.data));
+    response.json(await repository.list(request.userId, pageFor(request)));
   });
+
+  if (telemetry) {
+    for (const name of ['checks', 'incidents']) {
+      router.get('/:id/' + name, async (request, response) => {
+        const id = idFor(request);
+        const { limit, offset } = pageFor(request);
+        const monitor = await repository.get(request.userId, id);
+        if (!monitor) throw missing();
+        const rows =
+          name === 'checks'
+            ? await telemetry
+                .find(
+                  { monitorId: id },
+                  { projection: { _id: 0, revision: 0 } },
+                )
+                .sort({ scheduledAt: -1, checkId: -1 })
+                .skip(offset)
+                .limit(limit + 1)
+                .toArray()
+            : await repository.incidents(request.userId, id, { offset, limit });
+        response.json({
+          status: monitor.status,
+          [name]: rows.slice(0, limit),
+          nextOffset:
+            rows.length > limit && offset + limit <= 10000
+              ? offset + limit
+              : null,
+        });
+      });
+    }
+  }
 
   router.get('/:id', async (request, response) => {
     const monitor = await repository.get(request.userId, idFor(request));

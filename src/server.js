@@ -1,6 +1,7 @@
 const { parseEnv } = require('./config/env');
 const { createPool } = require('./config/postgres');
 const { createRedis } = require('./config/redis');
+const { createMongo, checkResults } = require('./config/mongodb');
 const { createReadiness } = require('./services/readiness');
 const { createAuthRepository } = require('./repositories/auth');
 const { createAuthService } = require('./services/auth');
@@ -10,6 +11,8 @@ const {
   createMonitorScheduler,
 } = require('./queues/monitors');
 const { createApp } = require('./app');
+const { openAlertQueue } = require('./queues/alerts');
+const { createApiMetrics } = require('./services/metrics');
 const logger = require('./utils/logger');
 
 async function closeServer(server, closeReadiness, graceMs = 5000) {
@@ -27,17 +30,21 @@ async function closeServer(server, closeReadiness, graceMs = 5000) {
 function start() {
   const config = parseEnv();
   const pool = createPool(config);
-  const readiness = createReadiness(config, pool);
+  const mongo = createMongo(config);
+  const readiness = createReadiness(config, pool, mongo);
   const auth = createAuthService(createAuthRepository(pool), config);
   const redis = createRedis(config, { producer: true });
   const queue = openMonitorQueue(redis);
+  const alerts = openAlertQueue(redis);
   const server = createApp({
     checkReadiness: readiness.check,
     auth,
+    metrics: createApiMetrics(redis, [queue, alerts]),
     monitors: {
       verifyAccess: auth.verifyAccess,
       repository: createMonitorRepository(pool, config.MAX_MONITORS_PER_USER),
       scheduler: createMonitorScheduler(pool, queue, redis),
+      telemetry: checkResults(mongo, config),
       config,
     },
     production: config.NODE_ENV === 'production',
@@ -46,7 +53,7 @@ function start() {
   const close = () => {
     const closeServices = async () => {
       try {
-        await queue.close();
+        await Promise.all([queue.close(), alerts.close()]);
       } finally {
         redis.disconnect();
         await readiness.close();

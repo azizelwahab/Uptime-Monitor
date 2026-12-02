@@ -4,6 +4,9 @@ const https = require('node:https');
 const { isIP } = require('node:net');
 const ipaddr = require('ipaddr.js');
 
+const unsafe = (message) =>
+  Object.assign(new Error(message), { code: 'UNSAFE_TARGET' });
+
 // Only permit IPv6 global unicast space and exclude special-purpose allocations
 // inside it, including protocol assignments, 6to4 and documentation space.
 const globalV6 = ipaddr.parseCIDR('2000::/3');
@@ -30,7 +33,7 @@ function parseTarget(input) {
     url.username ||
     url.password
   ) {
-    throw new Error('Only HTTP(S) URLs without credentials are allowed');
+    throw unsafe('Only HTTP(S) URLs without credentials are allowed');
   }
   const hostname = url.hostname.replace(/^\[|\]$/g, '');
   const normalized = hostname.toLowerCase().replace(/\.$/, '');
@@ -39,7 +42,7 @@ function parseTarget(input) {
     normalized.endsWith('.localhost') ||
     (ipaddr.isValid(hostname) && !isPublicAddress(hostname))
   ) {
-    throw new Error('Non-public destination');
+    throw unsafe('Non-public destination');
   }
   return url;
 }
@@ -61,7 +64,7 @@ function publicLookup(resolve = dns.lookup) {
         )
       ) {
         return callback(
-          new Error('DNS returned a non-public or invalid destination'),
+          unsafe('DNS returned a non-public or invalid destination'),
         );
       }
       const candidates = options.family
@@ -115,10 +118,10 @@ async function safeRequest(
       signal,
     });
     if (!redirectStatuses.has(statusCode) || !location) return { statusCode };
-    if (redirects === 5) throw new Error('Too many redirects');
+    if (redirects === 5) throw unsafe('Too many redirects');
     const next = parseTarget(new URL(location, url));
     if (url.protocol === 'https:' && next.protocol !== 'https:') {
-      throw new Error('HTTPS redirects must preserve TLS');
+      throw unsafe('HTTPS redirects must preserve TLS');
     }
     url = next;
   }

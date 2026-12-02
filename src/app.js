@@ -9,9 +9,11 @@ function createApp({
   auth,
   authLimit,
   monitors,
+  metrics,
   production = false,
 }) {
   const app = express();
+  if (metrics) app.use(metrics.measure);
   app.use(
     helmet({
       strictTransportSecurity: production,
@@ -33,6 +35,7 @@ function createApp({
   });
   if (auth) app.use('/api/v1/auth', createAuthRouter(auth, authLimit));
   if (monitors) app.use('/api/v1/monitors', createMonitorRouter(monitors));
+  if (metrics) app.get('/metrics', metrics.expose);
   app.use((_request, _response, next) =>
     next(new HttpError(404, 'NOT_FOUND', 'Route not found')),
   );
