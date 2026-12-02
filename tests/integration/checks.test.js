@@ -1,4 +1,4 @@
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHmac } = require('node:crypto');
 const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { once } = require('node:events');
@@ -12,6 +12,9 @@ const { createRedis } = require('../../src/config/redis');
 const { createMongo, ensureCheckIndexes } = require('../../src/config/mongodb');
 const { createApp } = require('../../src/app');
 const { createMonitorRepository } = require('../../src/repositories/monitors');
+const {
+  createAlertChannelRepository,
+} = require('../../src/repositories/alertChannels');
 const { createAuthRepository } = require('../../src/repositories/auth');
 const { createAuthService } = require('../../src/services/auth');
 const {
@@ -30,8 +33,10 @@ const {
 } = require('../../src/services/metrics');
 const {
   createEmailProcessor,
+  createAlertProcessor,
   createSmtp,
 } = require('../../src/workers/alerts');
+const { createWebhookProcessor } = require('../../src/workers/webhooks');
 
 const namespace = 'check_test_' + randomUUID().replaceAll('-', '');
 const metricKey = namespace + ':metrics';
@@ -470,3 +475,97 @@ test('actual BullMQ scheduling observes a local fixture and delivers one failure
     await fetch(search, { method: 'DELETE' });
   }
 }, 30000);
+
+test('a paused check cannot alter state and valid TLS metadata is scoped to the owner', async () => {
+  const repo = createMonitorRepository(pool, 5);
+  const expiresAt = new Date(Date.now() + 86400000);
+  await processor(async () => ({
+    ...(await fixture(true)()),
+    certificate: { expiresAt, host: 'example.org' },
+  }))(job());
+  expect(await repo.get(owner, monitor)).toMatchObject({
+    certificateExpiresAt: expiresAt,
+    certificateHost: 'example.org',
+  });
+  expect(await repo.get(randomUUID(), monitor)).toBeUndefined();
+  await processor(async () => {
+    await repo.setEnabled(owner, monitor, false);
+    return fixture(false)();
+  })(job());
+  expect(await read()).toMatchObject({
+    status: 'up',
+    enabled: false,
+    revision: 2,
+  });
+  expect(await collection.countDocuments({ monitorId: monitor })).toBe(2);
+});
+
+test('a queued webhook retries a local failure with stable signed bytes and skips a rotated destination', async () => {
+  const channels = createAlertChannelRepository(pool, 3);
+  const channel = await channels.create(owner, {
+    kind: 'webhook',
+    destination: 'https://8.8.8.8/hook',
+    enabled: true,
+  });
+  const received = [];
+  const target = createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
+    req.on('end', () => {
+      received.push({
+        body,
+        stamp: req.headers['x-uptime-timestamp'],
+        signature: req.headers['x-uptime-signature'],
+      });
+      res.writeHead(received.length === 1 ? 503 : 204);
+      res.end();
+    });
+  }).listen(0, '127.0.0.1');
+  await once(target, 'listening');
+  const url = 'http://127.0.0.1:' + target.address().port;
+  const webhook = createWebhookProcessor(async (_destination, opts) => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: opts.headers,
+      body: opts.body,
+    });
+    return { statusCode: res.status };
+  });
+  const connection = createRedis(config, { worker: true });
+  const deliver = createAlertProcessor(pool, null, config.SMTP_FROM, webhook);
+  const worker = new Worker('monitor-alerts', deliver, {
+    connection,
+    prefix: namespace,
+  });
+  try {
+    const check = processor(fixture(false), {
+      dispatchAlert: createAlertDispatcher(pool, alerts),
+    });
+    for (let i = 0; i < 3; i += 1) await check(job());
+    for (let i = 0; i < 70 && received.length < 2; i += 1) await sleep(100);
+    expect(received).toHaveLength(2);
+    expect(received[0].body).toBe(received[1].body);
+    const event = JSON.parse(received[0].body);
+    expect(event).toMatchObject({ monitorId: monitor, event: 'failure' });
+    expect(event.target).not.toContain('?');
+    for (const { stamp, body, signature } of received) {
+      expect(signature).toBe(
+        'v1=' +
+          createHmac('sha256', channel.signingSecret)
+            .update(stamp + '.' + body)
+            .digest('hex'),
+      );
+    }
+    const queued = await alerts.getJob(event.eventId);
+    expect(JSON.stringify(queued.data)).not.toContain(channel.signingSecret);
+    await channels.update(owner, channel.id, { rotateSecret: true });
+    await deliver(queued);
+    expect(received).toHaveLength(2);
+  } finally {
+    await worker.close();
+    connection.disconnect();
+    target.close();
+  }
+});

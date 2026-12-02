@@ -2,7 +2,7 @@ const { HttpError } = require('../middleware/errors');
 const { transaction } = require('./transaction');
 
 const fields =
-  'id, name, url, interval_seconds AS "intervalSeconds", timeout_ms AS "timeoutMs", expected_status AS "expectedStatus", status, enabled, created_at AS "createdAt", updated_at AS "updatedAt"';
+  'id, name, url, interval_seconds AS "intervalSeconds", timeout_ms AS "timeoutMs", expected_status AS "expectedStatus", status, enabled, created_at AS "createdAt", updated_at AS "updatedAt", certificate_expires_at AS "certificateExpiresAt", certificate_host AS "certificateHost", certificate_error AS "certificateError", floor(extract(epoch FROM certificate_expires_at - statement_timestamp()))::double precision AS "certificateRemainingSeconds"';
 const values = (monitor) => [
   monitor.name,
   monitor.url,
@@ -101,7 +101,7 @@ function createMonitorRepository(pool, maxPerUser) {
       const {
         rows: [result],
       } = await client.query(
-        'UPDATE monitors SET name = $3, url = $4, interval_seconds = $5, timeout_ms = $6, expected_status = $7, revision = revision + $8, updated_at = statement_timestamp() WHERE user_id = $1 AND id = $2 RETURNING ' +
+        'UPDATE monitors SET name = $3, url = $4, interval_seconds = $5, timeout_ms = $6, expected_status = $7, revision = revision + $8, updated_at = statement_timestamp(), certificate_expires_at = CASE WHEN url = $4 THEN certificate_expires_at END, certificate_host = CASE WHEN url = $4 THEN certificate_host END, certificate_error = CASE WHEN url = $4 THEN certificate_error END WHERE user_id = $1 AND id = $2 RETURNING ' +
           fields,
         [userId, id, ...values(updated), Number(revisionChanged)],
       );
@@ -117,6 +117,17 @@ function createMonitorRepository(pool, maxPerUser) {
     return rowCount === 1;
   }
 
+  async function setEnabled(userId, id, enabled) {
+    const {
+      rows: [result],
+    } = await pool.query(
+      'UPDATE monitors SET enabled = $3, revision = revision + (enabled <> $3)::int, updated_at = CASE WHEN enabled <> $3 THEN statement_timestamp() ELSE updated_at END WHERE user_id = $1 AND id = $2 RETURNING ' +
+        fields,
+      [userId, id, enabled],
+    );
+    return result;
+  }
+
   async function incidents(userId, id, { offset, limit }) {
     const { rows } = await pool.query(
       'SELECT i.id, i.opened_at AS "openedAt", i.resolved_at AS "resolvedAt", i.failure_reason AS "failure" FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE m.id = $1 AND m.user_id = $2 ORDER BY i.opened_at DESC, i.id DESC LIMIT $3 OFFSET $4',
@@ -125,7 +136,7 @@ function createMonitorRepository(pool, maxPerUser) {
     return rows;
   }
 
-  return { create, list, get, update, remove, incidents };
+  return { create, list, get, update, remove, incidents, setEnabled };
 }
 
 module.exports = { createMonitorRepository };

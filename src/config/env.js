@@ -32,6 +32,7 @@ const schema = z
     SMTP_SECURE: z.stringbool().default(false),
     SMTP_FROM: z.email(),
     MAX_MONITORS_PER_USER: integer(1, 10000).default(25),
+    MAX_ALERT_CHANNELS_PER_USER: integer(1, 100).default(10),
     MIN_CHECK_INTERVAL_SECONDS: integer(1, 86400).default(60),
     HTTP_TIMEOUT_MS: integer(1, 120000).default(10000),
   })

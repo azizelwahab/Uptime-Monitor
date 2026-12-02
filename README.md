@@ -86,7 +86,7 @@ Read histories at `GET /api/v1/monitors/:id/checks` and `GET /api/v1/monitors/:i
 
 ## Incidents and alerts
 
-A successful check sets the status to `up`. The first and second consecutive failures set `failing`. The third marks the monitor `down`, opens one incident, and queues a failure email. Further failures keep the same incident open. Recovery resolves an open incident, queues a recovery email, and clears the failure count. The account email receives both alerts through Mailpit.
+A successful check sets the status to `up`. The first and second consecutive failures set `failing`. The third marks the monitor `down`, opens one incident, and queues a failure alert. Further failures keep the same incident open. Recovery resolves an open incident, queues a recovery alert, and clears the failure count. By default, the account email receives alerts through Mailpit. Authenticated users can configure email or signed webhook channels under `/api/v1/alert-channels`. Set `MAX_ALERT_CHANNELS_PER_USER` to adjust the default limit of ten.
 
 Logical scheduler time orders incident state. Overlapping checks can finish in any order. MongoDB stores both results, but only an outcome newer than the last applied logical check can change health. Retries use the first telemetry result persisted for the occurrence.
 
@@ -130,7 +130,7 @@ Application-level IP checks cannot account for every deployment's routing. Use n
 - [Interview guide](docs/INTERVIEW_GUIDE.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 
-The roadmap covers pause and resume, configurable signed webhook alerts, certificates, inbound heartbeat monitors and hourly analytics.
+The monitor API supports pause, resume and certificate information. The roadmap covers inbound heartbeat monitors and hourly analytics.
 
 ## References
 

@@ -21,13 +21,22 @@ async function probeHttp(monitor, request = safeRequest) {
   const start = performance.now();
   let statusCode = null;
   let failure;
+  let certificate;
+  let certificateError;
+  const secure = monitor.url.startsWith('https:');
   try {
-    ({ statusCode } = await request(monitor.url, {
+    const result = await request(monitor.url, {
       timeoutMs: monitor.timeout_ms,
-    }));
+    });
+    statusCode = result.statusCode;
+    if (secure) certificate = result.certificate;
     failure = statusCode === monitor.expected_status ? null : 'http_status';
   } catch (error) {
     failure = classify(error);
+    if (secure && failure === 'tls')
+      certificateError = /^[A-Z0-9_]{1,80}$/.test(error.code)
+        ? error.code
+        : 'TLS_FAILURE';
   }
   return {
     startedAt,
@@ -36,6 +45,8 @@ async function probeHttp(monitor, request = safeRequest) {
     statusCode,
     success: failure === null,
     failure,
+    ...(certificate && { certificate }),
+    ...(certificateError && { certificateError }),
   };
 }
 

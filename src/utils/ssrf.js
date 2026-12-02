@@ -81,7 +81,10 @@ function publicLookup(resolve = dns.lookup) {
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 const maxHeaderSize = 16 * 1024;
 
-function requestHeaders(url, { lookup, signal }) {
+function requestHeaders(
+  url,
+  { lookup, signal, method = 'GET', headers, body },
+) {
   const transport = url.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
     const tlsOptions =
@@ -90,18 +93,32 @@ function requestHeaders(url, { lookup, signal }) {
         : {};
     const request = transport.request(
       url,
-      { agent: false, lookup, signal, maxHeaderSize, ...tlsOptions },
+      {
+        agent: false,
+        lookup,
+        signal,
+        maxHeaderSize,
+        method,
+        headers,
+        ...tlsOptions,
+      },
       (response) => {
+        const cert = response.socket?.getPeerCertificate?.();
+        const expires =
+          response.socket?.authorized && Date.parse(cert?.valid_to);
         resolve({
           statusCode: response.statusCode,
           location: response.headers.location,
+          certificate: Number.isFinite(expires)
+            ? { expiresAt: new Date(expires), host: url.hostname }
+            : undefined,
         });
         // The monitor needs only the status and redirect headers. Never read a body.
         response.destroy();
       },
     );
     request.once('error', reject);
-    request.end();
+    request.end(body);
   });
 }
 
@@ -113,11 +130,12 @@ async function safeRequest(
   const connectionLookup = publicLookup(lookup);
   let url = parseTarget(input);
   for (let redirects = 0; ; redirects += 1) {
-    const { statusCode, location } = await requestHeaders(url, {
+    const { statusCode, location, certificate } = await requestHeaders(url, {
       lookup: connectionLookup,
       signal,
     });
-    if (!redirectStatuses.has(statusCode) || !location) return { statusCode };
+    if (!redirectStatuses.has(statusCode) || !location)
+      return certificate ? { statusCode, certificate } : { statusCode };
     if (redirects === 5) throw unsafe('Too many redirects');
     const next = parseTarget(new URL(location, url));
     if (url.protocol === 'https:' && next.protocol !== 'https:') {
@@ -127,4 +145,31 @@ async function safeRequest(
   }
 }
 
-module.exports = { isPublicAddress, parseTarget, publicLookup, safeRequest };
+async function safeWebhookRequest(
+  input,
+  { body, headers, timeoutMs = 5000, lookup = dns.lookup },
+) {
+  const url = parseTarget(input);
+  if (url.search || Buffer.byteLength(body) > 8192)
+    throw unsafe('Invalid webhook destination or payload');
+  const { statusCode } = await requestHeaders(url, {
+    lookup: publicLookup(lookup),
+    signal: AbortSignal.timeout(timeoutMs),
+    method: 'POST',
+    headers: {
+      ...headers,
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(body),
+    },
+    body,
+  });
+  return { statusCode };
+}
+
+module.exports = {
+  isPublicAddress,
+  parseTarget,
+  publicLookup,
+  safeRequest,
+  safeWebhookRequest,
+};

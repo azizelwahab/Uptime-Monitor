@@ -19,7 +19,7 @@ const {
 } = require('./queues/alerts');
 const { createCheckProcessor } = require('./services/checks');
 const { createWorkerMetrics } = require('./services/metrics');
-const { createSmtp, createEmailProcessor } = require('./workers/alerts');
+const { createSmtp, createAlertProcessor } = require('./workers/alerts');
 const logger = require('./utils/logger');
 
 async function start() {
@@ -66,7 +66,7 @@ async function start() {
   );
   const alerts = new Worker(
     alertQueueName,
-    createEmailProcessor(smtp, config.SMTP_FROM),
+    createAlertProcessor(pool, smtp, config.SMTP_FROM),
     { connection, concurrency: 2 },
   );
   for (const [process, kind] of [

@@ -27,4 +27,12 @@
 - PostgreSQL, MongoDB and Redis fixtures survived service restarts. PostgreSQL loss returned readiness 503 while liveness remained 200. The stack recovered, migration reruns applied zero SQL files, and worker heartbeat and local metrics passed. Linux Node 22.23.5 and npm 11.20.0 passed a clean install.
 - The full suite passed 136 tests with zero failures. Formatting, lint and runtime/full npm audits passed. The release architecture, API, security, testing and interview guides are under `docs/`.
 - No Git remote is configured. Milestones and release tags are local.
-- Phase 2 starts with pause and resume. Increment the monitor revision on state changes, preserve open incidents, and verify that reconciliation and in-flight checks honor the paused state.
+- Local release tag `v0.1.0` points to `cb7f9db`.
+
+## Phase 2 checkpoint
+
+- Pause and resume preserve incident history and invalidate in-flight checks through configuration revisions. Alert channels support tenant-scoped email and webhook destinations with bounded counts and secret rotation.
+- Webhook delivery signs exact JSON bytes, rejects redirects, retries temporary failures, and keeps key material out of Redis. Verified delivery and retry on a controlled loopback receiver using the real alert queue. A local trusted TLS handshake returned certificate expiration, and a name mismatch was rejected.
+- Migration `006_alert_delivery_and_certificates.sql` applied cleanly. Live pause, resume and webhook channel CRUD passed. The Docker suite passed 149 tests with zero failures. Lint, formatting and both audits passed.
+- Changed monitor and alert routes and repositories, shared SSRF transport, check telemetry, worker delivery, migration and API/security docs.
+- Next task is Phase 3. Add heartbeat credentials and the watchdog before building UTC hourly rollups and analytics.

@@ -7,6 +7,9 @@ const { createAuthRepository } = require('./repositories/auth');
 const { createAuthService } = require('./services/auth');
 const { createMonitorRepository } = require('./repositories/monitors');
 const {
+  createAlertChannelRepository,
+} = require('./repositories/alertChannels');
+const {
   openMonitorQueue,
   createMonitorScheduler,
 } = require('./queues/monitors');
@@ -40,6 +43,13 @@ function start() {
     checkReadiness: readiness.check,
     auth,
     metrics: createApiMetrics(redis, [queue, alerts]),
+    alertChannels: {
+      verifyAccess: auth.verifyAccess,
+      repository: createAlertChannelRepository(
+        pool,
+        config.MAX_ALERT_CHANNELS_PER_USER,
+      ),
+    },
     monitors: {
       verifyAccess: auth.verifyAccess,
       repository: createMonitorRepository(pool, config.MAX_MONITORS_PER_USER),

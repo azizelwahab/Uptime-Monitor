@@ -20,8 +20,17 @@ async function applyCheck(pool, check) {
       : Math.min(monitor.consecutive_failures + 1, 2147483647);
     const status = check.success ? 'up' : failures >= 3 ? 'down' : 'failing';
     await db.query(
-      'UPDATE monitors SET status = $2, consecutive_failures = $3, last_check_id = $4, last_processed_check_at = $5 WHERE id = $1',
-      [monitor.id, status, failures, check.checkId, check.scheduledAt],
+      'UPDATE monitors SET status = $2, consecutive_failures = $3, last_check_id = $4, last_processed_check_at = $5, certificate_expires_at = $6, certificate_host = $7, certificate_error = $8 WHERE id = $1',
+      [
+        monitor.id,
+        status,
+        failures,
+        check.checkId,
+        check.scheduledAt,
+        check.certificate?.expiresAt,
+        check.certificate?.host,
+        check.certificateError,
+      ],
     );
     let incident;
     let event;

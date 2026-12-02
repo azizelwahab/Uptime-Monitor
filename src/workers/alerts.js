@@ -1,5 +1,6 @@
 const { UnrecoverableError } = require('bullmq');
 const nodemailer = require('nodemailer');
+const { createWebhookProcessor } = require('./webhooks');
 
 function createSmtp(config) {
   return nodemailer.createTransport({
@@ -54,4 +55,26 @@ function createEmailProcessor(smtp, from) {
     }
   };
 }
-module.exports = { createSmtp, createEmailProcessor };
+function createAlertProcessor(
+  pool,
+  smtp,
+  from,
+  webhook = createWebhookProcessor(),
+) {
+  const email = createEmailProcessor(smtp, from);
+  return async (job) => {
+    const { channelId, channelRevision, userId } = job.data;
+    if (!channelId) return email(job);
+    const {
+      rows: [channel],
+    } = await pool.query(
+      'SELECT kind, destination, signing_secret FROM alert_channels WHERE id=$1 AND user_id=$2 AND revision=$3 AND enabled',
+      [channelId, userId, channelRevision],
+    );
+    if (!channel) return;
+    if (channel.kind === 'webhook') return webhook(job, channel);
+    return email({ data: { ...job.data, to: channel.destination } });
+  };
+}
+
+module.exports = { createSmtp, createEmailProcessor, createAlertProcessor };

@@ -18,29 +18,51 @@ function createAlertDispatcher(pool, queue) {
       monitor.user_id,
     ]);
     if (!user) return;
-    // The account is the default email channel. Query strings may contain credentials.
+    const { rows: channels } = await pool.query(
+      'SELECT id, revision, enabled FROM alert_channels WHERE user_id = $1',
+      [monitor.user_id],
+    );
+    // A configured but disabled channel suppresses the default account email.
     const url = new URL(monitor.url);
     url.search = '';
     url.hash = '';
     url.username = '';
     url.password = '';
     const payload = {
-      to: user.email,
       name: monitor.name,
       target: url.href,
       event,
+      monitorId: monitor.id,
       incidentId: incident.id,
       openedAt: incident.opened_at.toISOString(),
       resolvedAt: incident.resolved_at?.toISOString() ?? null,
       failure: incident.failure_reason,
     };
-    await queue.add('email-alert', payload, {
-      jobId: incidentAlertJobId(incident.id, monitor.user_id, event),
-      attempts: 4,
-      backoff: { type: 'exponential', delay: 2000 },
-      removeOnComplete: { age: 86400 * 30, count: 5000 },
-      removeOnFail: { age: 86400 * 30, count: 5000 },
-    });
+    const recipients = channels.length
+      ? channels.filter((channel) => channel.enabled)
+      : [{ id: monitor.user_id, to: user.email }];
+    await Promise.all(
+      recipients.map((channel) => {
+        const delivery = channel.to
+          ? { to: channel.to }
+          : {
+              channelId: channel.id,
+              channelRevision: channel.revision,
+              userId: monitor.user_id,
+            };
+        return queue.add(
+          'incident-alert',
+          { ...payload, ...delivery },
+          {
+            jobId: incidentAlertJobId(incident.id, channel.id, event),
+            attempts: 4,
+            backoff: { type: 'exponential', delay: 2000 },
+            removeOnComplete: { age: 86400 * 30, count: 5000 },
+            removeOnFail: { age: 86400 * 30, count: 5000 },
+          },
+        );
+      }),
+    );
   };
 }
 

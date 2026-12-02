@@ -130,6 +130,18 @@ function createMonitorRouter({
     response.json({ deleted: true, schedulerSync: await schedulerSync(id) });
   });
 
+  for (const [action, enabled] of [
+    ['pause', false],
+    ['resume', true],
+  ]) {
+    router.post('/:id/' + action, async (request, response) => {
+      const id = idFor(request);
+      const monitor = await repository.setEnabled(request.userId, id, enabled);
+      if (!monitor) throw missing();
+      response.json({ monitor, schedulerSync: await schedulerSync(id) });
+    });
+  }
+
   return router;
 }
 

@@ -8,6 +8,9 @@ const { parseEnv } = require('../../src/config/env');
 const { createRedis } = require('../../src/config/redis');
 const { createApp } = require('../../src/app');
 const { createMonitorRepository } = require('../../src/repositories/monitors');
+const {
+  createAlertChannelRepository,
+} = require('../../src/repositories/alertChannels');
 const { validateMonitorTarget } = require('../../src/services/monitorTarget');
 const {
   createMonitorScheduler,
@@ -31,6 +34,10 @@ function client(schedule = scheduler) {
   return request(
     createApp({
       checkReadiness: async () => {},
+      alertChannels: {
+        verifyAccess,
+        repository: createAlertChannelRepository(pool, 2),
+      },
       monitors: {
         verifyAccess,
         config,
@@ -290,4 +297,82 @@ test('Redis failure preserves the committed CRUD result and reconciliation repai
   } finally {
     await queue.removeJobScheduler('unrelated');
   }
+});
+
+test('pause and resume are owner-scoped, idempotent and keep previous health and incidents', async () => {
+  const monitor = await create();
+  const path = base + '/' + monitor.id;
+  const before = await queue.getJobScheduler(schedulerId(monitor.id));
+  await pool.query(
+    "UPDATE monitors SET status='down',consecutive_failures=3 WHERE id=$1",
+    [monitor.id],
+  );
+  await pool.query(
+    'INSERT INTO incidents(monitor_id,opened_at) VALUES($1,now())',
+    [monitor.id],
+  );
+  await auth(api.post(path + '/pause'), 'other').expect(404);
+  for (let i = 0; i < 2; i += 1)
+    await auth(api.post(path + '/pause')).expect(200);
+  await scheduler.reconcile();
+  expect(await queue.getJobScheduler(schedulerId(monitor.id))).toBeUndefined();
+  expect(
+    await loadScheduledMonitor(pool, {
+      name: before.name,
+      data: before.template.data,
+    }),
+  ).toBeNull();
+  expect((await auth(api.get(path)).expect(200)).body.monitor).toMatchObject({
+    enabled: false,
+    status: 'down',
+  });
+  for (let i = 0; i < 2; i += 1)
+    await auth(api.post(path + '/resume')).expect(200);
+  expect(await queue.getJobScheduler(schedulerId(monitor.id))).toMatchObject({
+    template: { data: { revision: 3 } },
+  });
+  expect(
+    (
+      await pool.query(
+        'SELECT count(*)::int AS count FROM incidents WHERE monitor_id=$1 AND resolved_at IS NULL',
+        [monitor.id],
+      )
+    ).rows[0].count,
+  ).toBe(1);
+});
+
+test('channel CRUD returns webhook keys once per issuance and isolates tenants', async () => {
+  const root = '/api/v1/alert-channels';
+  const payload = { kind: 'webhook', destination: 'https://8.8.8.8/notify' };
+  const { body } = await auth(api.post(root)).send(payload).expect(201);
+  const channel = body.channel;
+  expect(channel.signingSecret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  const path = root + '/' + channel.id;
+  expect(
+    (await auth(api.get(path)).expect(200)).body.channel.signingSecret,
+  ).toBeUndefined();
+  expect(
+    (await auth(api.get(root)).expect(200)).body.channels[0].signingSecret,
+  ).toBeUndefined();
+  await auth(api.get(path), 'other').expect(404);
+  await auth(api.patch(path), 'other').send({ enabled: false }).expect(404);
+  await auth(api.delete(path), 'other').expect(404);
+  const rotated = await auth(api.patch(path))
+    .send({ rotateSecret: true })
+    .expect(200);
+  expect(rotated.body.channel.signingSecret).not.toBe(channel.signingSecret);
+  await auth(api.post(root)).send(payload).expect(409);
+  await auth(api.post(root))
+    .send({ ...payload, destination: 'http://127.0.0.1/' })
+    .expect(400);
+  await auth(api.post(root))
+    .send({ ...payload, destination: 'https://8.8.8.8/?token=secret' })
+    .expect(400);
+  await auth(api.post(root))
+    .send({ kind: 'email', destination: 'person@example.test' })
+    .expect(201);
+  await auth(api.post(root))
+    .send({ kind: 'email', destination: 'second@example.test' })
+    .expect(409);
+  await auth(api.delete(path)).expect(204);
 });
