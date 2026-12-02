@@ -1,8 +1,22 @@
 # Uptime Monitor
 
-Uptime Monitor is a local backend for scheduling uptime checks. The API manages accounts and monitors and the worker reconciles Redis schedules with PostgreSQL. The worker also processes a scheduled heartbeat. HTTP check execution, incident transitions and alert delivery follow in Module 4.
+Uptime Monitor is a local backend for scheduling HTTP uptime checks, detecting incidents, and delivering failure and recovery emails. The API manages accounts and monitors. The worker runs checks and reconciles Redis schedules with PostgreSQL.
 
 ## Architecture
+
+```mermaid
+flowchart LR
+    Client --> API[Express API]
+    API --> PG[(PostgreSQL)]
+    API --> Redis[(Redis and BullMQ)]
+    API --> Mongo[(MongoDB)]
+    Redis --> Worker
+    Worker --> Target[Public HTTP target]
+    Worker --> PG
+    Worker --> Mongo
+    Worker --> Redis
+    Worker --> Mailpit
+```
 
 - The Express 5 API exposes `GET /health/live` and `GET /health/ready`. Readiness checks PostgreSQL, MongoDB, Redis and Mailpit SMTP.
 - The separate BullMQ worker consumes a heartbeat created with the Job Schedulers API. The worker health check verifies recent job processing. The Compose stack runs one worker replica.
@@ -66,7 +80,15 @@ All monitor requests use an access token in the `Authorization` header. Create a
 
 `GET /api/v1/monitors` accepts `limit` (1–100) and `offset` (0–10,000) and returns `monitors` and `nextOffset`. Use `GET`, `PATCH` or `DELETE` on `/api/v1/monitors/:id` for an individual monitor. PATCH accepts the same configuration fields as POST. Monitor responses include health status and timestamps. New monitors start as `unknown`.
 
-PostgreSQL saves each write before Redis synchronization. A successful create returns `201`; update and delete return `200`. Each response includes `schedulerSync: "synced"` or `"pending"`. Pending means the write persisted and the worker will retry synchronization. The worker reconciles at startup and every 30 seconds. It restores missing schedules, removes orphan schedules, and corrects outdated configuration. Each scheduler carries only the monitor ID and revision. BullMQ owns occurrence IDs. These schedules will be consumed in Module 4.
+PostgreSQL saves each write before Redis synchronization. A successful create returns `201`, and update and delete return `200`. Each response includes `schedulerSync: "synced"` or `"pending"`. Pending means the write persisted and the worker will retry synchronization. The worker reconciles at startup and every 30 seconds. It restores missing schedules, removes orphan schedules, and corrects outdated configuration. Each scheduler carries only the monitor ID and revision. BullMQ owns occurrence IDs.
+
+Read histories at `GET /api/v1/monitors/:id/checks` and `GET /api/v1/monitors/:id/incidents`. Both are authenticated and scoped to the monitor owner. They return the monitor's current status, the requested history, and `nextOffset`.
+
+## Incidents and alerts
+
+A successful check sets the status to `up`. The first and second consecutive failures set `failing`. The third marks the monitor `down`, opens one incident, and queues a failure email. Further failures keep the same incident open. Recovery resolves an open incident, queues a recovery email, and clears the failure count. The account email receives both alerts through Mailpit.
+
+Logical scheduler time orders incident state. Overlapping checks can finish in any order. MongoDB stores both results, but only an outcome newer than the last applied logical check can change health. Retries use the first telemetry result persisted for the occurrence.
 
 ## Migrations and checks
 
@@ -98,6 +120,17 @@ The second migration run should report an empty list of applied SQL files. The i
 A crash after committing an incident and before enqueueing its alert may lose the alert. This is an accepted MVP limitation. A future transactional outbox can save the alert intent in the same PostgreSQL transaction and dispatch it asynchronously.
 
 Application-level IP checks cannot account for every deployment's routing. Use network-level egress controls if deploying outside this local setup. The heartbeat setup is intended for a single worker in the local stack.
+
+## Further reading and troubleshooting
+
+- [Architecture and worker behavior](docs/ARCHITECTURE.md)
+- [API requests and responses](docs/API.md)
+- [Security controls](docs/SECURITY.md)
+- [Testing and troubleshooting](docs/TESTING.md)
+- [Interview guide](docs/INTERVIEW_GUIDE.md)
+- [Development status](docs/DEVELOPMENT_STATUS.md)
+
+The roadmap covers pause and resume, configurable signed webhook alerts, certificates, inbound heartbeat monitors and hourly analytics.
 
 ## References
 
