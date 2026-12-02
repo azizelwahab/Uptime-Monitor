@@ -27,7 +27,7 @@ function createEmailProcessor(smtp, from) {
     } = data;
     const lines = [
       'Monitor: ' + name,
-      'Target: ' + target,
+      'Target: ' + (target ?? 'heartbeat'),
       'Event: ' + event,
       'Incident: ' + incidentId,
       'Opened: ' + openedAt,

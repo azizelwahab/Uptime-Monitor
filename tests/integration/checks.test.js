@@ -1,4 +1,5 @@
 const { randomUUID, createHmac } = require('node:crypto');
+const { spawn } = require('node:child_process');
 const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { once } = require('node:events');
@@ -17,6 +18,14 @@ const {
 } = require('../../src/repositories/alertChannels');
 const { createAuthRepository } = require('../../src/repositories/auth');
 const { createAuthService } = require('../../src/services/auth');
+const {
+  createHeartbeatRepository,
+} = require('../../src/repositories/heartbeats');
+const {
+  hourMs,
+  runRollups,
+  readAnalytics,
+} = require('../../src/repositories/rollups');
 const {
   createCheckProcessor,
   probeHttp,
@@ -567,5 +576,330 @@ test('a queued webhook retries a local failure with stable signed bytes and skip
     await worker.close();
     connection.disconnect();
     target.close();
+  }
+});
+
+function heartbeatApp(dispatchAlert) {
+  const verifyAccess = (token) => (token === 'owner' ? owner : randomUUID());
+  const settings = { ...config, MIN_CHECK_INTERVAL_SECONDS: 1 };
+  const scheduler = createMonitorScheduler(pool, checks);
+  return request(
+    createApp({
+      checkReadiness: async () => {},
+      heartbeats: {
+        verifyAccess,
+        repository: createHeartbeatRepository(pool, 4),
+        config: settings,
+        scheduler,
+        dispatchAlert,
+      },
+      monitors: {
+        verifyAccess,
+        repository: createMonitorRepository(pool, 4),
+        config: settings,
+        scheduler,
+        telemetry: collection,
+        analytics: (...args) => readAnalytics(pool, ...args),
+      },
+    }),
+  );
+}
+
+test('heartbeat credentials are stored hashed, rotated once, scoped, and checked concurrently', async () => {
+  const api = heartbeatApp(async () => {});
+  const root = '/api/v1/monitors';
+  const { body: created } = await api
+    .post(root + '/heartbeat')
+    .set('Authorization', 'Bearer owner')
+    .send({ name: 'cron', intervalSeconds: 5, graceSeconds: 2 })
+    .expect(201);
+  const id = created.monitor.id;
+  const heartbeat = '/api/v1/heartbeats/' + id;
+  const {
+    rows: [token],
+  } = await pool.query(
+    'SELECT heartbeat_token_hash FROM monitors WHERE id=$1',
+    [id],
+  );
+  expect(token.heartbeat_token_hash).toHaveLength(64);
+  expect(token.heartbeat_token_hash).not.toBe(created.heartbeatToken);
+  expect(await checks.getJobScheduler(schedulerId(id))).toMatchObject({
+    every: 5000,
+  });
+  await api
+    .post(heartbeat)
+    .set('Authorization', 'Bearer ' + randomUUID())
+    .expect(401);
+  await api
+    .post(root + '/' + id + '/heartbeat/rotate')
+    .set('Authorization', 'Bearer other')
+    .expect(404);
+  const { body: rotated } = await api
+    .post(root + '/' + id + '/heartbeat/rotate')
+    .set('Authorization', 'Bearer owner')
+    .expect(200);
+  await api
+    .post(heartbeat)
+    .set('Authorization', 'Bearer ' + created.heartbeatToken)
+    .expect(401);
+  await Promise.all(
+    Array.from({ length: 4 }, () =>
+      api
+        .post(heartbeat)
+        .set('Authorization', 'Bearer ' + rotated.heartbeatToken)
+        .expect(204),
+    ),
+  );
+  const {
+    body: { monitor: stored },
+  } = await api
+    .get(root + '/' + id)
+    .set('Authorization', 'Bearer owner')
+    .expect(200);
+  expect(stored).toMatchObject({
+    kind: 'heartbeat',
+    status: 'up',
+    lastHeartbeatAt: expect.any(String),
+  });
+  expect(stored.heartbeatToken).toBeUndefined();
+  expect(stored.heartbeat_token_hash).toBeUndefined();
+  const updated = await api
+    .patch(root + '/' + id + '/heartbeat')
+    .set('Authorization', 'Bearer owner')
+    .send({ intervalSeconds: 6 })
+    .expect(200);
+  expect(updated.body.monitor.intervalSeconds).toBe(6);
+  await api
+    .delete(root + '/' + id)
+    .set('Authorization', 'Bearer owner')
+    .expect(200);
+});
+
+test('real watchdog scheduling opens one missed-heartbeat incident and an inbound ping recovers it', async () => {
+  const dispatch = jest.fn();
+  const api = heartbeatApp(dispatch);
+  const connection = createRedis(config, { worker: true });
+  const httpMonitor = monitor;
+  const worker = new Worker(
+    queueName,
+    processor(fixture(true), { dispatchAlert: dispatch }),
+    { connection, prefix: namespace },
+  );
+  let id;
+  try {
+    await createMonitorScheduler(pool, checks).sync(httpMonitor);
+    const { body: created } = await api
+      .post('/api/v1/monitors/heartbeat')
+      .set('Authorization', 'Bearer owner')
+      .send({ name: 'watchdog', intervalSeconds: 1, graceSeconds: 1 })
+      .expect(201);
+    monitor = id = created.monitor.id;
+    const {
+      rows: [row],
+    } = await pool.query(
+      'SELECT heartbeat_started_at FROM monitors WHERE id=$1',
+      [id],
+    );
+    expect(await read()).toMatchObject({ status: 'unknown' });
+    for (let i = 0; i < 60 && (await read()).consecutive_failures < 2; i += 1)
+      await sleep(100);
+    expect(await read()).toMatchObject({ status: 'down' });
+    const history = await incidents();
+    expect(history).toHaveLength(1);
+    expect(
+      history[0].opened_at - row.heartbeat_started_at,
+    ).toBeGreaterThanOrEqual(2000);
+    expect(history[0].failure_reason).toBe('heartbeat_missed');
+    await api
+      .post('/api/v1/heartbeats/' + id)
+      .set('Authorization', 'Bearer ' + created.heartbeatToken)
+      .expect(204);
+    expect(await read()).toMatchObject({
+      status: 'up',
+      consecutive_failures: 0,
+    });
+    expect((await incidents())[0].resolved_at).toBeInstanceOf(Date);
+    const {
+      rows: [http],
+    } = await pool.query('SELECT status FROM monitors WHERE id=$1', [
+      httpMonitor,
+    ]);
+    expect(http.status).toBe('up');
+    expect(dispatch.mock.calls.map(([item]) => item.event)).toEqual([
+      'failure',
+      'recovery',
+    ]);
+  } finally {
+    if (id) await checks.removeJobScheduler(schedulerId(id));
+    await checks.removeJobScheduler(schedulerId(httpMonitor));
+    await worker.close();
+    connection.disconnect();
+  }
+});
+
+test('hourly UTC rollups are idempotent, incorporate late results, and report missing windows honestly', async () => {
+  const end = Math.floor(Date.now() / hourMs) * hourMs;
+  const start = end - 2 * hourMs;
+  const check = processor(fixture(true));
+  const event = job(start + 1000);
+  await check(event);
+  await check(event);
+  await Promise.all([
+    runRollups(pool, collection),
+    runRollups(pool, collection),
+  ]);
+  let result = await readAnalytics(
+    pool,
+    owner,
+    monitor,
+    new Date(start),
+    new Date(end),
+  );
+  expect(result.hours).toHaveLength(1);
+  expect(result.hours[0]).toMatchObject({
+    hour: new Date(start),
+    completed: 1,
+    successPercentage: 100,
+    averageResponseMs: 4,
+  });
+  expect(result.summary).toMatchObject({
+    observedHours: 1,
+    incidentBasedAvailabilityPercentage: null,
+  });
+  await processor(async () => ({
+    ...(await fixture(false)()),
+    durationMs: 20,
+  }))(job(start + 500));
+  await runRollups(pool, collection);
+  result = await readAnalytics(
+    pool,
+    owner,
+    monitor,
+    new Date(start),
+    new Date(end),
+  );
+  expect(result.hours[0]).toMatchObject({
+    completed: 2,
+    failed: 1,
+    successPercentage: 50,
+    averageResponseMs: 12,
+    minimumResponseMs: 4,
+    maximumResponseMs: 20,
+  });
+  await runRollups(pool, collection);
+  expect(
+    await readAnalytics(pool, owner, monitor, new Date(start), new Date(end)),
+  ).toEqual(result);
+  const empty = await readAnalytics(
+    pool,
+    owner,
+    monitor,
+    new Date(start + hourMs),
+    new Date(end),
+  );
+  expect(empty).toMatchObject({
+    hours: [],
+    summary: {
+      completed: 0,
+      successPercentage: null,
+      incidentBasedAvailabilityPercentage: null,
+    },
+  });
+  const api = heartbeatApp(async () => {});
+  const path = '/api/v1/monitors/' + monitor + '/analytics';
+  const range = {
+    start: new Date(start).toISOString(),
+    end: new Date(end).toISOString(),
+  };
+  await api
+    .get(path)
+    .query(range)
+    .set('Authorization', 'Bearer other')
+    .expect(404);
+  await api
+    .get(path)
+    .query({ ...range, start: 'invalid' })
+    .set('Authorization', 'Bearer owner')
+    .expect(400);
+  await api
+    .get(path)
+    .query({ ...range, start: range.start.replace('.000Z', '.000001Z') })
+    .set('Authorization', 'Bearer owner')
+    .expect(400);
+  const response = await api
+    .get(path)
+    .query(range)
+    .set('Authorization', 'Bearer owner')
+    .expect(200);
+  expect(response.body.hours[0].completed).toBe(2);
+});
+
+test('an abruptly terminated queue worker replays canonical telemetry after its lock expires', async () => {
+  const childCode = [
+    "const { Worker } = require('bullmq');",
+    "const { Pool } = require('pg');",
+    "const { createRedis } = require('./src/config/redis');",
+    "const { createMongo } = require('./src/config/mongodb');",
+    "const { parseEnv } = require('./src/config/env');",
+    "const { createCheckProcessor } = require('./src/services/checks');",
+    'const config = parseEnv(), namespace = process.env.CHECK_TEST_NAMESPACE;',
+    "const db = new Pool({ connectionString: config.DATABASE_URL, options:'-c search_path=' + namespace });",
+    'const mongo = createMongo(config), connection = createRedis(config, { worker:true });',
+    "const check = createCheckProcessor({ pool:{ query: db.query.bind(db), connect: () => process.exit(17) }, collection:mongo.db(namespace).collection('checks'), record:async()=>{}, dispatchAlert:async()=>{}, probe:async()=>({success:false,statusCode:503,failure:'http_status',durationMs:2,startedAt:new Date(),checkedAt:new Date()}) });",
+    "const worker = new Worker('monitor-checks',check,{connection,prefix:namespace+'_crash',lockDuration:400,stalledInterval:200});",
+    "worker.on('error',()=>process.exit(18));",
+  ].join('\n');
+  const key = schedulerId(monitor);
+  const child = spawn(process.execPath, ['-e', childCode], {
+    stdio: 'ignore',
+    env: { ...process.env, CHECK_TEST_NAMESPACE: namespace },
+  });
+  const exited = once(child, 'exit');
+  const connection = createRedis(config, { worker: true });
+  const crashQueue = new Queue(queueName, {
+    connection: redis,
+    prefix: namespace + '_crash',
+  });
+  let retried;
+  try {
+    const scheduled = await crashQueue.upsertJobScheduler(
+      key,
+      { every: 60000 },
+      {
+        name: 'check-monitor',
+        data: { monitorId: monitor, revision: 1 },
+      },
+    );
+    const code = await Promise.race([
+      exited,
+      sleep(6000, undefined, { ref: false }).then(() => ['timeout']),
+    ]);
+    expect(code[0]).toBe(17);
+    expect(await collection.countDocuments({ monitorId: monitor })).toBe(1);
+    expect(await read()).toMatchObject({ status: 'unknown' });
+    const probe = jest.fn(fixture(true));
+    retried = new Worker(queueName, processor(probe), {
+      connection,
+      prefix: namespace + '_crash',
+      drainDelay: 0.1,
+      stalledInterval: 200,
+      lockDuration: 400,
+    });
+    for (let i = 0; i < 70 && (await read()).status === 'unknown'; i += 1)
+      await sleep(100);
+    expect(await read()).toMatchObject({
+      status: 'failing',
+      consecutive_failures: 1,
+    });
+    expect(probe).not.toHaveBeenCalled();
+    expect(await collection.countDocuments({ monitorId: monitor })).toBe(1);
+    expect(await crashQueue.getJob(scheduled.id)).toBeDefined();
+  } finally {
+    if (child.exitCode === null) child.kill();
+    await crashQueue.removeJobScheduler(key);
+    await retried?.close();
+    connection.disconnect();
+    await crashQueue.obliterate({ force: true });
+    await crashQueue.close();
   }
 });

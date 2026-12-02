@@ -5,7 +5,7 @@ function createWorkerMetrics(redis, key = metricKey) {
   return async (field, durationMs) => {
     try {
       const pipeline = redis.pipeline().hincrby(key, field, 1);
-      if (durationMs !== undefined)
+      if (Number.isFinite(durationMs))
         pipeline
           .hincrby(key, 'check_duration_ms_sum', durationMs)
           .hincrby(key, 'check_duration_count', 1);

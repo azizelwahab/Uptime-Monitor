@@ -37,7 +37,7 @@ function createMonitorScheduler(pool, queue, connection) {
       const {
         rows: [monitor],
       } = await client.query(
-        'SELECT interval_seconds, revision FROM monitors WHERE id = $1 AND enabled',
+        'SELECT interval_seconds, revision, kind FROM monitors WHERE id = $1 AND enabled',
         [id],
       );
       const key = schedulerId(id);
@@ -47,7 +47,10 @@ function createMonitorScheduler(pool, queue, connection) {
         if (current) await queue.removeJobScheduler(key);
         return;
       }
-      const every = monitor.interval_seconds * 1000;
+      const every =
+        (monitor.kind === 'heartbeat'
+          ? Math.min(60, monitor.interval_seconds)
+          : monitor.interval_seconds) * 1000;
       const data = current?.template?.data;
       if (
         current?.every === every &&
@@ -113,14 +116,18 @@ function createMonitorScheduler(pool, queue, connection) {
   return { sync, reconcile };
 }
 
-function startSchedulerReconciliation(scheduler, intervalMs = 30000) {
+function startSchedulerReconciliation(
+  scheduler,
+  intervalMs = 30000,
+  event = 'monitor.reconciliation',
+) {
   let timer;
   let stopped = false;
   let running;
   function run() {
     running = scheduler
       .reconcile()
-      .catch((error) => logger.error('monitor.reconciliation', error))
+      .catch((error) => logger.error(event, error))
       .finally(() => {
         if (!stopped) timer = setTimeout(run, intervalMs);
       });

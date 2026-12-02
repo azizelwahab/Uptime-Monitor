@@ -3,6 +3,7 @@ const helmet = require('helmet');
 const { createAuthRouter } = require('./routes/auth');
 const { createMonitorRouter } = require('./routes/monitors');
 const { createAlertChannelRouter } = require('./routes/alertChannels');
+const { createHeartbeatRouters } = require('./routes/heartbeats');
 const { HttpError, handleError } = require('./middleware/errors');
 
 function createApp({
@@ -11,6 +12,7 @@ function createApp({
   authLimit,
   monitors,
   alertChannels,
+  heartbeats,
   metrics,
   production = false,
 }) {
@@ -36,6 +38,11 @@ function createApp({
     }
   });
   if (auth) app.use('/api/v1/auth', createAuthRouter(auth, authLimit));
+  if (heartbeats) {
+    const { inbound, management } = createHeartbeatRouters(heartbeats);
+    app.use('/api/v1/heartbeats', inbound);
+    app.use('/api/v1/monitors', management);
+  }
   if (monitors) app.use('/api/v1/monitors', createMonitorRouter(monitors));
   if (alertChannels)
     app.use('/api/v1/alert-channels', createAlertChannelRouter(alertChannels));

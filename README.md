@@ -130,7 +130,7 @@ Application-level IP checks cannot account for every deployment's routing. Use n
 - [Interview guide](docs/INTERVIEW_GUIDE.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 
-The monitor API supports pause, resume and certificate information. The roadmap covers inbound heartbeat monitors and hourly analytics.
+The monitor API supports pause, resume, certificate information, inbound heartbeat monitors, and UTC hourly analytics. The API guide explains watchdog deadlines, credential rotation and the difference between check success rate and incident-based availability.
 
 ## References
 

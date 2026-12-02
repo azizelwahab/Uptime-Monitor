@@ -9,6 +9,22 @@ const {
 } = require('../validators/monitors');
 const { validateMonitorTarget } = require('../services/monitorTarget');
 const logger = require('../utils/logger');
+const { z } = require('zod');
+const { hourMs } = require('../repositories/rollups');
+
+const hour = z.iso
+  .datetime()
+  .refine((value) => /T\d{2}:00:00(?:\.0+)?Z$/.test(value))
+  .transform((value) => new Date(value))
+  .refine((value) => value.getTime() % hourMs === 0);
+const analyticsRange = z
+  .strictObject({ start: hour, end: hour })
+  .refine(
+    ({ start, end }) =>
+      end > start &&
+      end - start <= 31 * 24 * hourMs &&
+      end.getTime() <= Math.floor(Date.now() / hourMs) * hourMs,
+  );
 
 function missing() {
   return new HttpError(404, 'MONITOR_NOT_FOUND', 'Monitor not found');
@@ -33,6 +49,7 @@ function createMonitorRouter({
   scheduler,
   config,
   telemetry,
+  analytics,
   validateTarget = validateMonitorTarget,
 }) {
   const router = express.Router();
@@ -99,6 +116,26 @@ function createMonitorRouter({
         });
       });
     }
+  }
+
+  if (analytics) {
+    router.get('/:id/analytics', async (request, response) => {
+      const id = idFor(request);
+      if (!(await repository.get(request.userId, id))) throw missing();
+      const range = analyticsRange.safeParse(request.query);
+      if (!range.success)
+        throw new HttpError(
+          400,
+          'INVALID_ANALYTICS_RANGE',
+          'Use completed UTC hour boundaries spanning at most 31 days',
+        );
+      const { start, end } = range.data;
+      response.json({
+        start,
+        end,
+        ...(await analytics(request.userId, id, start, end)),
+      });
+    });
   }
 
   router.get('/:id', async (request, response) => {

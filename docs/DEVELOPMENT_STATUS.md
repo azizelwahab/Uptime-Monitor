@@ -35,4 +35,21 @@
 - Webhook delivery signs exact JSON bytes, rejects redirects, retries temporary failures, and keeps key material out of Redis. Verified delivery and retry on a controlled loopback receiver using the real alert queue. A local trusted TLS handshake returned certificate expiration, and a name mismatch was rejected.
 - Migration `006_alert_delivery_and_certificates.sql` applied cleanly. Live pause, resume and webhook channel CRUD passed. The Docker suite passed 149 tests with zero failures. Lint, formatting and both audits passed.
 - Changed monitor and alert routes and repositories, shared SSRF transport, check telemetry, worker delivery, migration and API/security docs.
-- Next task is Phase 3. Add heartbeat credentials and the watchdog before building UTC hourly rollups and analytics.
+- Verified milestone `3b51eae`, tagged locally as `v0.2.0`.
+
+## Phase 3 and final checkpoint
+
+- Both existing HTTP monitors and inbound heartbeat monitors were verified together. Heartbeat tokens are stored as hashes, issued once, scoped to a monitor and rotated through the authenticated API. The watchdog observes the configured interval and grace, and a valid heartbeat recovers an open incident.
+- PostgreSQL hourly rollups are recomputed from indexed MongoDB telemetry in bounded batches. Analytics returns scoped UTC hours and distinguishes check success rate from incident-based availability and missing observations. Live smoke checks confirmed credential rejection, heartbeat acceptance, and automatic hourly aggregation.
+- Migrations `007_heartbeat_monitors.sql`, `008_hourly_rollups.sql` and `009_incident_analytics_index.sql` added heartbeat configuration, analytics storage and a closed-incident index. Earlier migrations were preserved.
+- Final Docker suite passed 153 tests with zero failures. It includes 99 unit and API tests and 54 integration tests. Lint, formatting and both npm audits passed. The six long-running services were healthy and the migration service exited with code zero.
+- The final security review checked request boundaries, audience and algorithm validation, tenant scoping, credential storage, outbound TLS, SSRF, redirect rules, webhook verification, bounded work and local port exposure. Analytics now rejects fractional timestamps that JavaScript would truncate onto an hour boundary.
+- Recovery drills verified graceful exit, readiness during dependency loss, persisted records after restarting the data services, scheduler restoration, and a forced worker crash. A separate test killed an isolated worker between telemetry insertion and SQL evaluation and verified one state update after the job stalled and was replayed.
+- The Phase 3 release tag is `v0.3.0`. Use `git rev-parse v0.3.0^{}` for the final verified commit. The Git working directory is on `main`; no remote is configured, so all mission milestones and tags remain local.
+
+## Remaining limitations
+
+- A crash after committing an incident but before enqueueing its notification can lose that alert. SMTP acknowledgement failures can duplicate physical delivery.
+- The local rate limit stores reset on process restart. Webhook signing keys are available to privileged database users and backups. A production deployment needs managed secrets, TLS and network egress policy.
+- Rollup recomputation handles late observations within 29 days and does not bulk backfill older telemetry. When a requested hour has no observations, the API leaves its coverage visible instead of assuming uptime.
+- The next operational step is to provide an existing authorized Git remote if publication is desired. Verify the checkout with `docker compose up -d --build --wait`, `docker compose exec api npm test` and `docker compose exec api npm run test:integration`. Frontend work remains outside this mission.

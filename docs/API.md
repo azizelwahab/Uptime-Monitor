@@ -43,3 +43,20 @@ function verify(secret, timestamp, signature, rawBody) {
   return timingSafeEqual(expected, Buffer.from(signature.slice(3), 'hex'));
 }
 ```
+
+## Inbound heartbeat monitors
+
+POST `/api/v1/monitors/heartbeat` with the JWT and a JSON object such as `{"name":"Nightly task","intervalSeconds":300,"graceSeconds":60}`. Save the returned `heartbeatToken` immediately. PATCH `/api/v1/monitors/:id/heartbeat` to change settings, or POST `/api/v1/monitors/:id/heartbeat/rotate` to replace the token. General monitor list, get, pause, resume and delete work for both monitor kinds.
+
+The sender posts to `/api/v1/heartbeats/:id` with `Authorization: Bearer <heartbeatToken>`. A valid request returns 204. The receiver coalesces calls that arrive within one second and ignores valid calls while paused. The token never appears in routine monitor responses.
+
+The watchdog runs at the expected interval, capped at 60 seconds. It opens one incident when an occurrence reaches the last accepted heartbeat time plus the interval and grace. Before the initial deadline a monitor can remain `unknown`. A new valid heartbeat resolves an open incident immediately. Resume or a timing change starts a fresh grace window and invalidates old watchdog jobs. HTTP monitors retain the three-consecutive-failure rule.
+
+## Hourly analytics
+
+GET `/api/v1/monitors/:id/analytics?start=2026-12-01T00:00:00Z&end=2026-12-02T00:00:00Z` returns completed UTC hours and a scoped summary. The range is start-inclusive and end-exclusive, spans at most 31 days, and ends at or before the last completed hour. Hours may take a worker sweep to appear.
+
+- `successPercentage` measures successful observations divided by completed checks. A heartbeat watchdog observation counts as a check. Inbound receipt alone changes health and does not add a check.
+- Response-time averages are weighted by the number of HTTP duration samples. A heartbeat-only hour has null duration statistics.
+- `recordedDowntimeSeconds` measures incident overlap with the requested range. `incidentBasedAvailabilityPercentage` is an estimate based on those incidents and is null when any requested hour has no observations.
+- Empty windows return no hourly rows and a null successful-check percentage. Late telemetry marks its original hour for recomputation within 29 days. Existing hours before the rollout are not bulk backfilled.

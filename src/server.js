@@ -6,6 +6,8 @@ const { createReadiness } = require('./services/readiness');
 const { createAuthRepository } = require('./repositories/auth');
 const { createAuthService } = require('./services/auth');
 const { createMonitorRepository } = require('./repositories/monitors');
+const { createHeartbeatRepository } = require('./repositories/heartbeats');
+const { readAnalytics } = require('./repositories/rollups');
 const {
   createAlertChannelRepository,
 } = require('./repositories/alertChannels');
@@ -14,7 +16,7 @@ const {
   createMonitorScheduler,
 } = require('./queues/monitors');
 const { createApp } = require('./app');
-const { openAlertQueue } = require('./queues/alerts');
+const { openAlertQueue, createAlertDispatcher } = require('./queues/alerts');
 const { createApiMetrics } = require('./services/metrics');
 const logger = require('./utils/logger');
 
@@ -43,6 +45,13 @@ function start() {
     checkReadiness: readiness.check,
     auth,
     metrics: createApiMetrics(redis, [queue, alerts]),
+    heartbeats: {
+      config,
+      verifyAccess: auth.verifyAccess,
+      repository: createHeartbeatRepository(pool, config.MAX_MONITORS_PER_USER),
+      scheduler: createMonitorScheduler(pool, queue, redis),
+      dispatchAlert: createAlertDispatcher(pool, alerts),
+    },
     alertChannels: {
       verifyAccess: auth.verifyAccess,
       repository: createAlertChannelRepository(
@@ -55,6 +64,7 @@ function start() {
       repository: createMonitorRepository(pool, config.MAX_MONITORS_PER_USER),
       scheduler: createMonitorScheduler(pool, queue, redis),
       telemetry: checkResults(mongo, config),
+      analytics: (...args) => readAnalytics(pool, ...args),
       config,
     },
     production: config.NODE_ENV === 'production',

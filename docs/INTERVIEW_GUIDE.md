@@ -8,3 +8,4 @@
 - **Authentication.** Explain what JWT verification proves, why access tokens expire quickly, and why a replayed refresh token revokes its whole family. See `verifyAccess` and `refresh` in `src/services/auth.js`.
 - **DevOps.** Readiness checks dependencies while liveness checks the process. Docker publishes only the API and Mailpit on host loopback. Worker shutdown drains active jobs before releasing shared clients. Metrics separate API-local observations from aggregate worker counters in Redis.
 - **Outbox.** Explain the gap between SQL commit and Redis enqueue, and how recording an alert intent in the same transaction would make dispatch recoverable.
+- **Heartbeat and analytics.** Explain why the inbound ping updates a state timestamp under lock, how an overdue watchdog differs from an HTTP failure, and why a dirty UTC hour is recomputed instead of incremented from retryable jobs.

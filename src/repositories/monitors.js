@@ -2,7 +2,7 @@ const { HttpError } = require('../middleware/errors');
 const { transaction } = require('./transaction');
 
 const fields =
-  'id, name, url, interval_seconds AS "intervalSeconds", timeout_ms AS "timeoutMs", expected_status AS "expectedStatus", status, enabled, created_at AS "createdAt", updated_at AS "updatedAt", certificate_expires_at AS "certificateExpiresAt", certificate_host AS "certificateHost", certificate_error AS "certificateError", floor(extract(epoch FROM certificate_expires_at - statement_timestamp()))::double precision AS "certificateRemainingSeconds"';
+  'id, kind, name, url, interval_seconds AS "intervalSeconds", timeout_ms AS "timeoutMs", expected_status AS "expectedStatus", heartbeat_grace_seconds AS "graceSeconds", last_heartbeat_at AS "lastHeartbeatAt", status, enabled, created_at AS "createdAt", updated_at AS "updatedAt", certificate_expires_at AS "certificateExpiresAt", certificate_host AS "certificateHost", certificate_error AS "certificateError", floor(extract(epoch FROM certificate_expires_at - statement_timestamp()))::double precision AS "certificateRemainingSeconds"';
 const values = (monitor) => [
   monitor.name,
   monitor.url,
@@ -90,6 +90,12 @@ function createMonitorRepository(pool, maxPerUser) {
         [userId, id],
       );
       if (!current) return null;
+      if (current.kind !== 'http')
+        throw new HttpError(
+          400,
+          'INVALID_MONITOR_TYPE',
+          'Use the heartbeat configuration endpoint',
+        );
       const updated = { ...current, ...patch };
       validateTiming(updated);
       const revisionChanged = [
@@ -121,7 +127,7 @@ function createMonitorRepository(pool, maxPerUser) {
     const {
       rows: [result],
     } = await pool.query(
-      'UPDATE monitors SET enabled = $3, revision = revision + (enabled <> $3)::int, updated_at = CASE WHEN enabled <> $3 THEN statement_timestamp() ELSE updated_at END WHERE user_id = $1 AND id = $2 RETURNING ' +
+      "UPDATE monitors SET enabled = $3, revision = revision + (enabled <> $3)::int, updated_at = CASE WHEN enabled <> $3 THEN statement_timestamp() ELSE updated_at END, heartbeat_started_at = CASE WHEN kind='heartbeat' AND NOT enabled AND $3 THEN statement_timestamp() ELSE heartbeat_started_at END WHERE user_id = $1 AND id = $2 RETURNING " +
         fields,
       [userId, id, enabled],
     );

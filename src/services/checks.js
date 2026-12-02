@@ -4,6 +4,8 @@ const { scheduledCheckId } = require('../utils/checkId');
 const { loadScheduledMonitor, schedulerId } = require('../queues/monitors');
 const { appendCheckResult } = require('../repositories/checkResults');
 const { applyCheck } = require('../repositories/incidents');
+const { markRollup } = require('../repositories/rollups');
+const { observeHeartbeat } = require('./heartbeatChecks');
 
 function classify(error) {
   const code = error.code ?? '';
@@ -77,12 +79,18 @@ function createCheckProcessor({
     const checkId = scheduledCheckId(monitor.id, job.id);
     let check = await collection.findOne({ checkId });
     if (!check) {
+      const scheduledAt = new Date(occurrence);
+      const outcome =
+        monitor.kind === 'heartbeat'
+          ? observeHeartbeat(monitor, scheduledAt)
+          : await probe(monitor);
+      if (!outcome) return record('checks_skipped_total');
       check = {
         checkId,
         monitorId: monitor.id,
         revision: monitor.revision,
-        scheduledAt: new Date(occurrence),
-        ...(await probe(monitor)),
+        scheduledAt,
+        ...outcome,
       };
       if (!(await appendCheckResult(collection, check)))
         check = await collection.findOne({ checkId });
@@ -93,6 +101,7 @@ function createCheckProcessor({
         );
     }
     if (!check) throw new Error('Canonical check result is unavailable');
+    await markRollup(pool, check);
     if (check.revision !== monitor.revision)
       return record('checks_skipped_total');
     const transition = await applyCheck(pool, check);

@@ -1,5 +1,5 @@
 const { rmSync } = require('node:fs');
-const { Worker } = require('bullmq');
+const { Worker, UnrecoverableError } = require('bullmq');
 const { parseEnv } = require('./config/env');
 const { createPool } = require('./config/postgres');
 const { createRedis } = require('./config/redis');
@@ -19,6 +19,7 @@ const {
 } = require('./queues/alerts');
 const { createCheckProcessor } = require('./services/checks');
 const { createWorkerMetrics } = require('./services/metrics');
+const { runRollups } = require('./repositories/rollups');
 const { createSmtp, createAlertProcessor } = require('./workers/alerts');
 const logger = require('./utils/logger');
 
@@ -45,16 +46,27 @@ async function start() {
   const alertQueue = openAlertQueue(producer);
   const mongo = createMongo(config);
   const smtp = createSmtp(config);
+  const collection = checkResults(mongo, config);
+  const stopRollups = startSchedulerReconciliation(
+    { reconcile: () => runRollups(pool, collection) },
+    30000,
+    'rollup.worker',
+  );
   const record = createWorkerMetrics(producer);
   const check = createCheckProcessor({
     pool,
-    collection: checkResults(mongo, config),
+    collection,
     dispatchAlert: createAlertDispatcher(pool, alertQueue),
     record,
   });
   const checks = new Worker(
     queueName,
     async (job) => {
+      // BullMQ repeatable jobs can otherwise be replayed indefinitely after stalls.
+      if (job.attemptsStarted > 6)
+        throw new UnrecoverableError(
+          'Monitor occurrence exhausted its execution budget',
+        );
       try {
         await check(job);
       } catch (error) {
@@ -96,6 +108,7 @@ async function start() {
         checks.close(),
         alerts.close(),
         stopReconciliation?.(),
+        stopRollups(),
       ]);
       await Promise.all([queue.close(), alertQueue.close()]);
       await Promise.all([pool.end(), mongo.close()]);

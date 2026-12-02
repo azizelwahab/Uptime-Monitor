@@ -17,6 +17,12 @@ The worker rejects revision mismatches and deleted monitors before probing and r
 
 After commit, state changes enqueue email jobs with deterministic incident, recipient and event IDs. SMTP retries temporary errors with exponential backoff. An ambiguous SMTP acknowledgement can duplicate physical delivery. A crash between SQL commit and queue insertion can lose the alert. A future outbox would store alert intent in the SQL transaction and dispatch it separately.
 
+## Heartbeats and rollups
+
+A heartbeat monitor uses the same scheduler and revision checks. At a missed deadline the watchdog can create an incident on the first miss. A valid inbound request locks the monitor by its hashed credential and advances the state timestamp before resolving any open incident. This prevents a delayed watchdog from overriding a fresh ping.
+
+After persisting a check, the worker marks its monitor and UTC hour dirty in PostgreSQL. The rollup task selects at most 50 completed hours per sweep and locks each pending row before aggregation. A concurrent arrival waits to mark the hour again. The worker aggregates an indexed MongoDB range and upserts the SQL rollup under a unique monitor and hour key. Repeated delivery or recomputation cannot add a duplicate hour. SQL stores durable aggregate counts and response-time sums so the API can calculate weighted averages.
+
 ## Metrics
 
 Read `/metrics` from the API container's loopback. `uptime_http_requests_total` and the `uptime_http_request_duration_seconds` sum and count are API-local. Redis stores worker check outcome counters, check duration in milliseconds, and check and alert job completion and failure counters. Failures count attempts. `uptime_queue_jobs` exposes bounded queue and state labels. Metrics are operational signals and are independent of incident correctness.

@@ -23,14 +23,16 @@ function createAlertDispatcher(pool, queue) {
       [monitor.user_id],
     );
     // A configured but disabled channel suppresses the default account email.
-    const url = new URL(monitor.url);
-    url.search = '';
-    url.hash = '';
-    url.username = '';
-    url.password = '';
+    const url = monitor.url && new URL(monitor.url);
+    if (url) {
+      url.search = '';
+      url.hash = '';
+      url.username = '';
+      url.password = '';
+    }
     const payload = {
       name: monitor.name,
-      target: url.href,
+      target: url?.href ?? null,
       event,
       monitorId: monitor.id,
       incidentId: incident.id,
