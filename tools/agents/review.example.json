@@ -1,0 +1,22 @@
+{
+  "taskId": "uptime-defensive-review",
+  "assignedAgent": "claude",
+  "objective": "Independently review SSRF protection, refresh rotation, incident idempotency, scheduler reconciliation, webhook signing and heartbeat authentication. Rank only demonstrable defects.",
+  "sourceFiles": [
+    "src/utils/ssrf.js",
+    "src/services/auth.js",
+    "src/repositories/auth.js",
+    "src/services/checks.js",
+    "src/repositories/incidents.js",
+    "src/queues/monitors.js",
+    "src/workers/webhooks.js",
+    "src/repositories/heartbeats.js",
+    "src/routes/heartbeats.js"
+  ],
+  "acceptanceCriteria": [
+    "Every finding includes severity, file, line, explanation, suggested fix and regression test."
+  ],
+  "testRequirements": [
+    "Review only. Do not execute any command or request external tools."
+  ]
+}

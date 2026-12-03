@@ -1,0 +1,7 @@
+{
+  "gateway": "http://127.0.0.1:31415",
+  "profile": "codex-free-ultra",
+  "reviewProfile": "codex-free-lightning",
+  "reviewMode": "messages-api",
+  "timeoutMs": 120000
+}
