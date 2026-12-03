@@ -1,5 +1,13 @@
 const { spawn } = require('node:child_process');
-const { readFile, writeFile, mkdtemp, rename } = require('node:fs/promises');
+const {
+  readFile,
+  writeFile,
+  mkdtemp,
+  rename,
+  open,
+  unlink,
+  realpath,
+} = require('node:fs/promises');
 const { join, resolve, dirname } = require('node:path');
 const { tmpdir } = require('node:os');
 const { createInterface } = require('node:readline');
@@ -120,7 +128,7 @@ async function main() {
     throw new Error(
       'Usage: agent-auto TASK.json or agent-auto --resume-free CHECKPOINT.json',
     );
-  const workspace = process.cwd();
+  const workspace = await realpath(process.cwd());
   const previous = resuming
     ? JSON.parse(await readFile(pathArgument, 'utf8'))
     : null;
@@ -177,21 +185,50 @@ async function main() {
       child.once('close', (code) => resolveFree(code ?? 1));
     });
   console.error('Checkpoint ' + path);
-  if (previous) {
-    process.exitCode = await continueFree({
-      task,
-      checkpoint,
-      free,
-      sessionId: previous.sessionId,
-    });
-  } else {
-    await checkpoint({ status: 'native-pending' });
-    process.exitCode = await recover({
-      task,
-      checkpoint,
-      free,
-      native: (prompt, callback) => runNative(executable, prompt, callback),
-    });
+  await withCheckpointLock(path, async () => {
+    if (previous) {
+      const latest = JSON.parse(await readFile(path, 'utf8'));
+      if (JSON.stringify(latest) !== JSON.stringify(previous))
+        throw new Error(
+          'Checkpoint changed while opening it. Inspect current progress before resuming.',
+        );
+      process.exitCode = await continueFree({
+        task,
+        checkpoint,
+        free,
+        sessionId: previous.sessionId,
+      });
+    } else {
+      await checkpoint({ status: 'native-pending' });
+      process.exitCode = await recover({
+        task,
+        checkpoint,
+        free,
+        native: (prompt, callback) => runNative(executable, prompt, callback),
+      });
+    }
+  });
+}
+
+async function withCheckpointLock(path, run) {
+  const lockPath = path + '.lock';
+  let lock;
+  try {
+    lock = await open(lockPath, 'wx');
+  } catch (error) {
+    if (error.code === 'EEXIST')
+      throw new Error(
+        'Checkpoint already locked. Check the previous run before resuming.',
+        { cause: error },
+      );
+    throw error;
+  }
+  try {
+    await lock.writeFile(String(process.pid));
+    return await run();
+  } finally {
+    await lock.close();
+    await unlink(lockPath);
   }
 }
 
@@ -201,4 +238,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { recover, isUsageLimit, continueFree };
+module.exports = { recover, isUsageLimit, continueFree, withCheckpointLock };

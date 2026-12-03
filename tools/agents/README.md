@@ -1,130 +1,153 @@
-# Local agent tooling
+# Local multi-agent development
 
-Run Codex from the repository root. To delegate from the same root, run:
-
-```powershell
-codex
-# In a second terminal, delegate from the repository root.
-node tools/agents/orchestrator.js text
-node tools/agents/orchestrator.js fixture
-node tools/agents/orchestrator.js review tools/agents/review.example.json
-```
-
-The Windows setup was built for FreeLLMAPI Desktop 0.16.60 at `http://127.0.0.1:31415` and Claude Code 2.1.335. The installed desktop launcher is interactive. The project bridge supports non-interactive work and pins every inference request to a checked, dedicated free profile. It reads only the unified key from the local FreeLLMAPI database and retains it in memory. Claude Code receives an ephemeral loopback credential; the bridge forwards the unified credential only to the gateway. Claude sign-in and global settings are preserved.
-
-On a compatible installation, `node tools/agents/setup-profiles.js` creates named Kilo-only profiles transactionally without selecting them globally. Existing profiles are preserved. Delete only the dedicated `codex-free-*` profiles in FreeLLMAPI to reverse the setup. If its SQLite schema changes, recheck the gateway implementation before provisioning. Make a separate copy of the example configuration to use another loopback port or one of the named profiles. The current command format is `review <task.json> [config.json]`.
-
-A review sends selected committed source to the upstream provider. The bridge is local and inference is external. Audit the exact committed paths before delegation, especially in a private repository. The path and credential-pattern checks provide a second layer. Only the explicitly named Kilo `:free` models are eligible. Reviews use bounded sequential batches. The example config uses Ultra through Claude Code for tool tests and Lightning through the Messages API for repository review. To try Claude Code first on a reviewer task, set `reviewMode` to `auto` and `reviewProfile` to `codex-free-ultra` in a separate config. The gateway may time out on this route.
-
-The fixture command is the only mode with file mutation and command permissions. Its context consists of synthetic files in a disposable directory. Ordinary reviews disable built-in tools and hand back proposed changes as reviewed text. Never automatically execute a returned command or apply an agent's patch. See the [task and worktree protocol](../../docs/agents/AGENT_PROTOCOL.md).
-
-## Windows launchers
-
-Open a new PowerShell terminal. The PowerShell profile loads an installed copy
-of the launchers from `%LOCALAPPDATA%\UptimeMonitorAgentTools`. The working
-directory remains the project you opened.
+Use Windows PowerShell from the repository root. Start with:
 
 ```powershell
+ai-status
+ai-doctor
+ai-models
 codex-native
-codex-free --json 'Review or work on the approved files in this isolated workspace.'
-claude-free text
-claude-free fixture
-claude-free review .\path\to\review-task.json
-agent-auto .\path\to\agent-task.json
-agent-auto --resume-free 'C:\path\printed\by\agent-auto\checkpoint.json'
 ```
 
-Run `codex-free` inside a dedicated worktree or disposable directory containing
-only material approved for external inference. Keep credentials, personal
-data, untracked `.env` files and sensitive fixtures outside it. The launcher
-uses Codex's Responses custom provider, a fresh Codex home, an ephemeral
-loopback bridge credential and explicit MXC workspace permissions. Native
-configuration, credentials and session history remain separate. If MXC is
-unavailable, the launcher fails with the sandbox error. For Node commands in
-the restricted workspace, use `node --preserve-symlinks
---preserve-symlinks-main regression.js` if Node cannot resolve the filesystem
-root. Use `--output-schema FILE` before the prompt for structured Codex output.
-The launcher caps context at 128,000 tokens for both routes. Keep the task
-focused and use a fresh task checkpoint when context grows. If a linked
-worktree's Git metadata is outside the approved workspace, run Git from the
-native session and provide an approved summary of completed work.
+Use native Codex for integration and difficult work. Assign short frontend
+tasks to Antigravity and read-only checks to Claude. Run one external agent
+at a time when providers share quota.
 
-`codex-free` tries the Kilo Ultra route followed by the Kilo Lightning route
-for retryable HTTP failures and explicit pre-stream tool incompatibility.
-Each route receives at most one attempt per request. The bridge uses gateway
-cooldown records and honors Retry-After for the life of the process. Both
-models share one provider and may become unavailable together. If every route
-is cooling down, the launcher returns an error and reports the earliest
-locally known retry delay. A stream that has already started or an invalid
-model-generated tool call requires a new task turn.
-
-For the supervisor, store a small local task file outside the free workspace
-when the native prompt is private. The free workspace and the separate
-`freePrompt` must both be suitable for external inference before enabling
-handoff. Omit the two free fields for a native-only run.
-
-```json
-{
-  "nativePrompt": "Inspect the current diff, implement the pending behavior, and run the existing tests.",
-  "approvedForExternalInference": true,
-  "freePrompt": "Inspect the current files and tests. Verify completed work, then fix the remaining behavior and run its regression test."
-}
+```mermaid
+flowchart LR
+    U[PowerShell] --> T[Team manifest or launcher]
+    T --> N[Native Codex with ChatGPT sign-in]
+    T --> A[Scoped free agent]
+    A --> B[Ephemeral loopback credential bridge]
+    B --> F[FreeLLMAPI Desktop on 127.0.0.1:31415]
+    F --> K[Kilo verified free routes]
+    F --> G[Google Gemini protocol only]
+    T --> C[Local checkpoint or proposed snapshot]
 ```
 
-The supervisor runs a native CLI session using ChatGPT login. On a recognized
-native usage-limit error it records the native session ID and working
-directory, preserves edits in place, and starts a separate free run using
-the approved handoff. A generic HTTP 429 alone does not trigger an external
-handoff. If free work cannot finish, the printed checkpoint can be resumed
-from the original working directory. Native transcripts are never copied
-into the free run. To resume the native conversation separately, use
-`codex-native exec resume SESSION_ID 'Continue the pending task.'`.
-Keep the printed checkpoint and task file until the work is complete.
+## Launch commands
 
-For another Windows machine, copy these launcher sources and
-`config.example.json` to a directory outside projects that agents can write.
-Install the project's pinned Zod dependency there and dot-source
-`launchers.ps1` from your PowerShell profile. Verify MXC with the
-[Windows sandbox probe](https://learn.chatgpt.com/docs/windows/windows-sandbox)
-and run the localhost FreeLLMAPI profile setup before launching. To undo the
-installation, restore the timestamped PowerShell profile backup.
+| Command                                                              | Mode                                                                                                   |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `codex-native`                                                       | Standard Codex with existing sign-in.                                                                  |
+| `codex-free --json 'Return FREE_OK.'`                                | Free Responses API with the MXC workspace and no shell network. Run in an approved isolated directory. |
+| `claude-free text` or `claude-free fixture`                          | Claude Code Messages API smoke or disposable tool fixture.                                             |
+| `claude-free review .\review-task.json`                              | Read-only review of approved committed paths. See `review.example.json`.                               |
+| `antigravity-native`                                                 | Native interactive Google authentication, with credit fallback disabled.                               |
+| `antigravity-free -Prompt 'Inspect the approved fixture.'`           | Free Gemini-compatible headless mode. Use an approved isolated directory.                              |
+| `antigravity-api -ConfirmBillingDisabled -Prompt 'Reply GEMINI_OK.'` | Direct Google API with your confirmed billing-disabled project and a masked prompt.                    |
+| `ai-team .\tools\agents\team.example.json`                           | Sequential approved assignments with a per-repository lock. Review the example before running.         |
+| `agent-auto .\native-task.json`                                      | Native Codex task with a local checkpoint and an optional approved free handoff.                       |
+| `ai-resume 'C:\path\checkpoint.json'`                                | Resume a pending free handoff after reviewing existing changes.                                        |
 
-## Provider diversification
+To stop an active foreground task, press **Ctrl+C** in its terminal. Team
+cancellation stops its current child and prevents subsequent assignments
+from starting. Check the printed assignment and current worktree before
+resuming. If a process was forcibly killed and left a lock, confirm that the
+recorded PID and child processes are gone before removing only that stale lock.
 
-The router tries the first eligible model from each approved provider before a
-second model from any one provider. A 429 cools the whole provider. Responses
-and Messages share a local cooldown database under `%LOCALAPPDATA%`, and
-the bridge also honors FreeLLMAPI's model cooldowns. Transient 502, 503 and 504
-errors cool the model for the current process.
+## Routing and limits
 
-The verified inference allowlist currently contains Kilo only. A healthy
-Google credential or a Gemini catalog entry does not establish that the
-credential belongs to a billing-disabled project or that both gateway
-protocols handle its tools correctly.
+Desktop 0.16.60 runs the verified gateway wire implementation. An upgrade
+requires rechecking exact provider-qualified dispatch before inference
+continues. No launcher changes the active dashboard profile or uses Fusion.
 
-1. Check the intended project in Google AI Studio. Confirm it is on the Free
-   tier with Cloud Billing disabled, and read the active limits in AI Studio.
-2. Reuse the existing FreeLLMAPI Google credential when it is for that
-   project. For a replacement, enter it in the FreeLLMAPI Desktop Keys panel
-   on localhost. Keep it out of chat, command arguments and config files.
-3. Before enrolling a Gemini route, test a dedicated single-model profile
-   with synthetic prompts. Require tool-call and tool-result round trips on
-   each endpoint to be enabled, verify the actual route in gateway analytics,
-   and repeat the coding fixture. Keep paid projects out of the allowlist.
+| Use                           | Runtime routes                                                                                                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex Responses               | Kilo Nemotron Ultra and Lightning. Ultra passed the live Windows editing and terminal fixture.                                                                                   |
+| Claude Code Messages          | Kilo Nemotron Ultra. Lightning is the lightweight direct Messages review route.                                                                                                  |
+| Antigravity Gemini            | Kilo Nemotron Ultra and Google Gemini 3.5 Flash-Lite. Both passed native Gemini tool round trips. The actual Antigravity CLI fixture passed on Kilo with bounded tool selection. |
+| Google Responses and Messages | Responses produced a valid first tool call, then HTTP 429 on the result turn. Messages was deferred during shared cooldown. These routes stay out of those launchers.            |
 
-`agent-auto --claude-review .\review-task.json` runs the established scoped
-Claude review directly. It uses approved committed paths and cannot act as an
-automatic continuation of a Codex editing task.
+The router tries an eligible different provider before another model from
+the same provider. HTTP 429 cools the provider across processes. The client
+honors model and provider cooldowns, skips routes that lack approval, and
+tries one request per eligible route before returning a bounded error.
+A failed stream needs a new user-approved task turn. Gateway advertisements
+and catalog context windows describe capacity or metadata. Actual RPM, TPM
+and RPD depend on the provider and project. Read current Google project
+limits in [AI Studio](https://aistudio.google.com/rate-limit).
 
-`antigravity-api -Check` reports the installed Antigravity CLI version.
-On a version that supports Gemini API key authentication, configure
-`modelProvider` as `gemini` per Google's documentation. The launcher leaves
-those settings alone. With a billing-disabled project,
-`antigravity-api -ConfirmBillingDisabled` requests the API key through a
-masked local prompt and passes it to the child process. It selects Flash-Lite
-in plan mode and requests the terminal sandbox. Keep this mode out of
-automated fallback until the installed version, model and sandbox are
-verified on the device.
+Kilo is allowed only for the two exact published free model IDs. Google is
+allowed only for a documented free model and the sole approved default-endpoint
+key slot from a project the owner confirmed has billing disabled. A local
+fingerprint binds that slot without copying its key into the repository.
+Replacing the key requires reapproval. Google direct and gateway traffic
+share project quota when their keys belong to that project. Do not try a new
+key or another model to evade a shared cooldown.
 
-- [Google AI Studio active limits](https://aistudio.google.com/rate-limit)
-- [Antigravity Gemini API key authentication](https://antigravity.google/docs/install)
+## Worktrees and handoff
+
+Keep the main checkout for integration. The lead, independent reviewer and
+frontend agent use the registered `agent/codex`, `agent/claude`, and
+`agent/antigravity` worktrees. Refresh clean agent branches with an explicit
+fast-forward when the next assignment needs a newer base. Preserve any
+existing branch changes.
+
+Set each team task's ID, role, mode, branch, prompt, source paths, permitted
+edits and dependencies. Select the role in the manifest. A task can list the
+same approved file as another read-only input. Give each editable file one
+owner. A failed task blocks its declared dependants while independent tasks
+continue. A team manifest never merges or pushes.
+
+The team runner validates registered branches, checks native edits against
+ownership and gives Antigravity a disposable snapshot of the approved
+committed files. The lead reviews the changed snapshot separately and applies
+approved changes to the appropriate worktree. Claude uses selected committed
+files and returns findings, with no workspace write or terminal tools in
+review mode. Native Codex can read its local worktree and the launcher
+checks reported edits after the run. Keep private files outside agent
+worktrees.
+
+For native-to-free continuation, supply a local JSON task with
+`nativePrompt`, a separate `freePrompt`, and
+`approvedForExternalInference: true`. Leave out the last two fields for a
+native-only run. Only a recognized native usage-limit error starts the
+handoff. A generic 429 or application failure leaves a checkpoint. The
+native transcript stays local. Before resuming, verify completed changes,
+update the approved pending prompt and avoid replaying non-idempotent steps.
+
+## Security and troubleshooting
+
+Agents receive only short-lived loopback bridge tokens. The unified gateway
+key stays inside the bridge. Direct Google keys are supplied to the relay
+through a private pipe. Native Google settings, Codex login, and Claude
+login remain independent. Check exact source paths and prompts for protected
+data even when automated credential-pattern checks pass.
+
+Use PowerShell commands in Windows fixtures. Antigravity file tools require
+absolute paths. Its terminal sandbox can forbid filesystem writes even when
+the workspace file tools can edit files. Verify command stdout and exit
+status instead of having a terminal test create a proof file. The disposable
+fixture can opt into the exact `node regression.js` command with
+`-AllowRegressionCommand`. Keep other commands behind approval.
+
+Use `ai-doctor` to identify stale installed copies, missing executables, or
+invalid worktrees. Use `ai-models` and `ai-status` to check observed routes
+and cooldowns before retrying. Build and test one stack at a time on this
+16 GB host. Use focused agent tasks and short output, with one full test
+suite running at a time.
+
+## Local installation and rollback
+
+The all-hosts Windows PowerShell profile dot-sources
+`%LOCALAPPDATA%\UptimeMonitorAgentTools\launchers.ps1`. It preserves the
+user PATH and finds the signed Antigravity executable under `.gemini\bin`.
+The installed script directory holds the same agent JavaScript and JSON files
+as this repository and the pinned Zod dependency. Copy reviewed updates there
+after local tests pass. Keep the profile line pointed at the installed copy,
+outside agent-writable worktrees.
+
+`node tools/agents/setup-profiles.js` provisions dedicated Kilo profiles on
+this compatible installation. After confirming that the existing Google
+credential is the sole configured Google slot and its project has Cloud
+Billing disabled, use
+`node tools/agents/setup-profiles.js --confirm-google-free-project`. The
+setup preserves existing profiles and does not choose a new active profile.
+A catalog model still needs protocol-specific live verification before it
+can appear in the runtime registry.
+
+For rollback, restore the launcher and supporting JavaScript files from the
+protected local recovery backup. Leave native authentication files alone.
+The gateway's user settings and existing conversation histories are not
+required for rollback.

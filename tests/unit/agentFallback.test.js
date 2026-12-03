@@ -132,3 +132,42 @@ test('a generic 429 does not export work from the native session', async () => {
   ).toBe(1);
   expect(free).not.toHaveBeenCalled();
 });
+
+test('Claude cannot report success after a 429 or a failing CLI exit', () => {
+  const { isClaudeSuccess } = require('../../tools/agents/claude-client');
+  const result = { subtype: 'success', exitCode: 0, result: 'mock result' };
+  expect(isClaudeSuccess(result, [])).toBe(true);
+  expect(isClaudeSuccess(result, [429])).toBe(false);
+  expect(isClaudeSuccess({ ...result, exitCode: 1 }, [])).toBe(false);
+});
+
+test('all upstream outages are classified separately from rate limits', async () => {
+  const send = routeResponses([route(503)]);
+  const result = await send('/v1/responses', {}, { signal });
+  expect(result.status).toBe(503);
+  expect(result.headers.get('retry-after')).toBe('30');
+});
+
+test('a failed or busy prior resume cannot start the same checkpoint twice', async () => {
+  const { mkdtemp, rm } = require('node:fs/promises');
+  const { join } = require('node:path');
+  const { tmpdir } = require('node:os');
+  const { withCheckpointLock } = require('../../tools/agents/agent-auto');
+  const dir = await mkdtemp(join(tmpdir(), 'checkpoint-lock-test-'));
+  const path = join(dir, 'checkpoint.json');
+  try {
+    await expect(
+      withCheckpointLock(path, async () => {
+        await expect(withCheckpointLock(path, () => {})).rejects.toThrow(
+          'already locked',
+        );
+        throw new Error('interrupted job');
+      }),
+    ).rejects.toThrow('interrupted job');
+    await expect(withCheckpointLock(path, () => 'resumed')).resolves.toBe(
+      'resumed',
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

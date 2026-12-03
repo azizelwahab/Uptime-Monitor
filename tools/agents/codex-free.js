@@ -2,9 +2,9 @@ const { spawn } = require('node:child_process');
 const { mkdtemp, rm } = require('node:fs/promises');
 const { join } = require('node:path');
 const { createGateway, retryDelay } = require('./gateway');
+const { routesByUse } = require('./routes');
 
 const gateway = 'http://127.0.0.1:31415';
-const profiles = ['codex-free-ultra', 'codex-free-lightning'];
 const retryable = new Set([429, 502, 503, 504]);
 
 function prioritizeProviders(routes) {
@@ -18,33 +18,42 @@ function prioritizeProviders(routes) {
   return [...primary.values(), ...alternatives];
 }
 
-function routeResponses(routes, now = Date.now, onUnavailable = () => {}) {
+function routeResponses(
+  routes,
+  now = Date.now,
+  onUnavailable = () => {},
+  prepare = (body) => ({ ...body, store: false }),
+) {
   const availableAt = new Map();
   const providerAvailableAt = new Map();
   const ordered = prioritizeProviders(routes);
   return async (path, body, { signal }) => {
     let retryAfter = Infinity;
+    let rateLimited = false;
     for (const route of ordered) {
       const provider = route.provider ?? route;
+      let gatewayCooldown;
+      try {
+        gatewayCooldown = route.cooldownUntil?.() ?? 0;
+      } catch {
+        continue;
+      }
+      const providerCooldown = Math.max(
+        providerAvailableAt.get(provider) ?? 0,
+        gatewayCooldown,
+      );
       const wait =
-        Math.max(
-          providerAvailableAt.get(provider) ?? 0,
-          availableAt.get(route) ?? 0,
-          route.cooldownUntil?.() ?? 0,
-        ) - now();
+        Math.max(providerCooldown, availableAt.get(route) ?? 0) - now();
       if (wait > 0) {
+        rateLimited ||= providerCooldown > now();
         retryAfter = Math.min(retryAfter, wait);
         continue;
       }
       let response;
       try {
-        response = await route.send(
-          path,
-          { ...body, store: false },
-          {
-            signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
-          },
-        );
+        response = await route.send(path, prepare(body), {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+        });
       } catch {
         if (signal.aborted) throw signal.reason;
         response = new Response(null, { status: 502 });
@@ -68,6 +77,7 @@ function routeResponses(routes, now = Date.now, onUnavailable = () => {}) {
         retryDelay(response.headers.get('retry-after'), now()),
       );
       if (response.status === 429) {
+        rateLimited = true;
         providerAvailableAt.set(provider, now() + cooldown);
       } else {
         availableAt.set(route, now() + cooldown);
@@ -75,17 +85,19 @@ function routeResponses(routes, now = Date.now, onUnavailable = () => {}) {
       retryAfter = Math.min(retryAfter, cooldown);
       await response.body?.cancel();
     }
-    const delaySeconds = Math.ceil(retryAfter / 1000);
+    const delaySeconds = Number.isFinite(retryAfter)
+      ? Math.ceil(retryAfter / 1000)
+      : 30;
     onUnavailable(delaySeconds);
     return Response.json(
       {
         error: {
           message: 'Free routes temporarily unavailable',
-          type: 'rate_limit_error',
+          type: rateLimited ? 'rate_limit_error' : 'api_error',
         },
       },
       {
-        status: 429,
+        status: rateLimited ? 429 : 503,
         headers: { 'Retry-After': String(delaySeconds) },
       },
     );
@@ -109,7 +121,7 @@ async function main() {
   const routes = [];
   let bridge;
   try {
-    for (const profile of profiles)
+    for (const profile of routesByUse.responses)
       routes.push(createGateway({ gateway, profile }));
     bridge = await routes[0].bridge({
       responses: true,

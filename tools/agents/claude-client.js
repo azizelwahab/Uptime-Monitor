@@ -103,20 +103,13 @@ function execute(args, prompt, { cwd, env, timeoutMs }) {
           result.toolResults = blocks.filter(
             (block) => block.type === 'tool_result',
           );
-          return resolve(result);
-        } catch {
-          return resolve(null);
-        }
-      }
-      if (code !== 0) {
-        try {
-          return resolve(JSON.parse(stdout));
+          return resolve({ ...result, exitCode: code ?? 1 });
         } catch {
           return resolve(null);
         }
       }
       try {
-        resolve(JSON.parse(stdout));
+        resolve({ ...JSON.parse(stdout), exitCode: code ?? 1 });
       } catch {
         resolve(null);
       }
@@ -156,17 +149,28 @@ async function runClaude(gateway, options) {
         ...options,
         env: childEnvironment(bridge, gateway.model),
       });
-      if (result?.subtype === 'success' && !result.is_error) return result;
-      if (options.tools && result?.subtype === 'error_max_turns') return result;
+      if (isClaudeSuccess(result, bridge.errors)) return result;
       if (
+        options.tools &&
+        result?.subtype === 'error_max_turns' &&
+        !bridge.errors.length
+      )
+        return result;
+      if (
+        options.tools ||
+        bridge.errors.includes(429) ||
         !bridge.errors.some((code) =>
-          [429, 500, 502, 503, 504, 529].includes(code),
+          [500, 502, 503, 504, 529].includes(code),
         ) ||
         attempt === 1
       ) {
-        const code = /^[a-z_]+$/.test(result?.subtype ?? '')
-          ? result.subtype
-          : 'no_result';
+        const code = bridge.errors.includes(429)
+          ? 'gateway_rate_limited'
+          : result?.subtype === 'success'
+            ? 'invalid_success_result'
+            : /^[a-z_]+$/.test(result?.subtype ?? '')
+              ? result.subtype
+              : 'no_result';
         throw new Error(
           'Claude Code ended with ' +
             code +
@@ -178,8 +182,18 @@ async function runClaude(gateway, options) {
     } finally {
       await bridge.close();
     }
-    await sleep(1000);
+    await sleep(800 + Math.floor(Math.random() * 300));
   }
 }
 
-module.exports = { runClaude, schema };
+function isClaudeSuccess(result, errors) {
+  return (
+    result?.subtype === 'success' &&
+    result.exitCode === 0 &&
+    !result.is_error &&
+    !errors.length &&
+    (typeof result.result === 'string' || result.structured_output != null)
+  );
+}
+
+module.exports = { runClaude, schema, isClaudeSuccess };

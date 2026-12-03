@@ -51,9 +51,9 @@ const configSchema = z.strictObject({
   reviewMode: z.enum(['auto', 'messages-api']).default('auto'),
 });
 const allowedPath =
-  /^(?:README\.md|(?:src|docs|migrations|tests)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|md|sql))$/;
+  /^(?:README\.md|(?:src|docs|migrations|tests|frontend|web|client)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|jsx|ts|tsx|css|html|md|sql))$/;
 const detectedSecret =
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:gh[pousr]_[A-Za-z0-9]{25,}|github_pat_[\w]{20,}|sk-(?:ant|proj)-[\w-]{20,}|AKIA[A-Z0-9]{16}|freellmapi-[A-Za-z0-9_-]{20,})|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/;
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:AIza[A-Za-z0-9_-]{30,}|gh[pousr]_[A-Za-z0-9]{25,}|github_pat_[\w]{20,}|sk-(?:ant|proj)-[\w-]{20,}|AKIA[A-Z0-9]{16}|freellmapi-[A-Za-z0-9_-]{20,})|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/;
 
 async function loadConfig(path) {
   return configSchema.parse(

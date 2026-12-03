@@ -1,9 +1,11 @@
+const { openSync, readSync, closeSync } = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
 const { join } = require('node:path');
 const { createServer } = require('node:http');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
+const { catalog, isApprovedModel, assertGoogleBinding } = require('./routes');
 
 function retryDelay(header, now = Date.now()) {
   const milliseconds =
@@ -15,12 +17,54 @@ function retryDelay(header, now = Date.now()) {
     : 30000;
 }
 
-const approved = new Set([
-  'nvidia/nemotron-3.5-lightning:free',
-  'nvidia/nemotron-3-ultra-550b-a55b:free',
-]);
+function geminiGatewayPath(action, model, platform = 'kilo') {
+  if (
+    !['generateContent', 'streamGenerateContent', 'countTokens'].includes(
+      action,
+    ) ||
+    !isApprovedModel(platform, model)
+  ) {
+    throw new Error('Unsupported Gemini operation or model');
+  }
+  const qualified = encodeURIComponent(platform + ':' + model);
+  const query = action === 'streamGenerateContent' ? '?alt=sse' : '';
+  return '/v1beta/models/' + qualified + ':' + action + query;
+}
+
+function assertGatewayVersion() {
+  const archive = join(
+    process.env.LOCALAPPDATA,
+    'Programs/freellmapi-desktop/resources/app.asar',
+  );
+  const fd = openSync(archive, 'r');
+  try {
+    const prefix = Buffer.alloc(16);
+    readSync(fd, prefix, 0, prefix.length, 0);
+    const length = prefix.readUInt32LE(12);
+    if (!length || length > 8 * 1024 * 1024)
+      throw new Error('Invalid FreeLLMAPI archive');
+    const header = Buffer.alloc(length);
+    readSync(fd, header, 0, length, 16);
+    const entry = JSON.parse(header).files['package.json'];
+    const manifest = Buffer.alloc(entry.size);
+    readSync(
+      fd,
+      manifest,
+      0,
+      entry.size,
+      8 + prefix.readUInt32LE(4) + Number(entry.offset),
+    );
+    if (JSON.parse(manifest).version !== '0.16.60')
+      throw new Error(
+        'Reverify provider-qualified routing for this FreeLLMAPI version',
+      );
+  } finally {
+    closeSync(fd);
+  }
+}
 
 function createGateway(config) {
+  assertGatewayVersion();
   const gateway = new URL(config.gateway);
   if (
     gateway.protocol !== 'http:' ||
@@ -35,9 +79,14 @@ function createGateway(config) {
     join(process.env.APPDATA, 'FreeLLMAPI', 'freeapi.db'),
     { readOnly: true },
   );
-  const model = 'auto:' + config.profile;
+  const expected = catalog[config.profile];
+  if (!expected && config.profile !== 'codex-free-agents') {
+    db.close();
+    throw new Error('Unknown dedicated route');
+  }
+  const model = expected ? expected.join(':') : 'auto:' + config.profile;
   const caller = 'codex-claude/' + randomUUID();
-  const provider = 'kilo';
+  const provider = expected?.[0] ?? 'kilo';
   const cooldowns = new DatabaseSync(
     join(process.env.LOCALAPPDATA, 'uptime-agent-cooldowns.sqlite'),
   );
@@ -57,6 +106,7 @@ function createGateway(config) {
   }
 
   function assertFree() {
+    if (provider === 'google') assertGoogleBinding(db);
     const profile = db
       .prepare(
         'SELECT id, auto_include_new_models FROM profiles WHERE name = ?',
@@ -71,16 +121,27 @@ function createGateway(config) {
       .all(profile.id);
     if (
       !models.length ||
+      (expected && models.length !== 1) ||
       models.some(
         (entry) =>
-          entry.platform !== 'kilo' ||
+          entry.platform !== provider ||
           !entry.enabled ||
-          !approved.has(entry.model_id) ||
+          !isApprovedModel(entry.platform, entry.model_id) ||
+          (expected && entry.model_id !== expected[1]) ||
           (entry.paid_input_per_m ?? 0) !== 0 ||
           (entry.paid_output_per_m ?? 0) !== 0,
       )
     ) {
       throw new Error('Gateway profile has a non-approved route');
+    }
+    if (expected) {
+      const variants = db
+        .prepare(
+          'SELECT endpoint_scope FROM models WHERE platform=? AND model_id=? AND enabled=1',
+        )
+        .all(...expected);
+      if (variants.length !== 1 || variants[0].endpoint_scope)
+        throw new Error('Dedicated route has multiple catalog variants');
     }
     return models;
   }
@@ -99,7 +160,7 @@ function createGateway(config) {
     );
   }
 
-  async function send(path, body, { signal, beta } = {}) {
+  async function request(path, body, { signal, beta } = {}) {
     const wait = cooldownUntil() - Date.now();
     if (wait > 0) {
       return Response.json(
@@ -131,13 +192,31 @@ function createGateway(config) {
         'User-Agent': caller,
         ...(beta && { 'anthropic-beta': beta }),
       },
-      body: JSON.stringify({ ...body, model }),
+      body: JSON.stringify(body),
     });
     if (response.status === 429)
       recordProviderCooldown(
         Date.now() + retryDelay(response.headers.get('retry-after')),
       );
     return response;
+  }
+
+  function send(path, body, options) {
+    if (
+      !['/v1/responses', '/v1/messages', '/v1/messages/count_tokens'].includes(
+        path,
+      )
+    )
+      throw new Error('Unsupported agent inference path');
+    return request(path, { ...body, model }, options);
+  }
+
+  function sendGemini(action, body, options) {
+    const routes = assertFree();
+    if (routes.length !== 1)
+      throw new Error('Gemini requires a single-model free profile');
+    const { model_id: id, platform } = routes[0];
+    return request(geminiGatewayPath(action, id, platform), body, options);
   }
 
   async function bridge({ responses = false, dispatch = send } = {}) {
@@ -168,11 +247,13 @@ function createGateway(config) {
           }
           chunks.push(chunk);
         }
+        const client = new AbortController();
+        res.once('close', () => client.abort());
         const response = await dispatch(
           path,
           JSON.parse(Buffer.concat(chunks)),
           {
-            signal: controller.signal,
+            signal: AbortSignal.any([controller.signal, client.signal]),
             beta: req.headers['anthropic-beta'],
           },
         );
@@ -226,7 +307,9 @@ function createGateway(config) {
       [...requests, ...attempts].some(
         (route) =>
           route.platform &&
-          (route.platform !== 'kilo' || !approved.has(route.model)),
+          (route.platform !== provider ||
+            !isApprovedModel(route.platform, route.model) ||
+            (expected && route.model !== expected[1])),
       )
     ) {
       throw new Error('Gateway analytics detected an unexpected route');
@@ -238,6 +321,7 @@ function createGateway(config) {
     model,
     provider,
     send,
+    sendGemini,
     bridge,
     analytics,
     cooldownUntil,
@@ -247,4 +331,4 @@ function createGateway(config) {
     },
   };
 }
-module.exports = { createGateway, retryDelay };
+module.exports = { createGateway, retryDelay, geminiGatewayPath };
