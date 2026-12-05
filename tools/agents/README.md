@@ -36,7 +36,7 @@ flowchart LR
 | `antigravity-native`                                                 | Native interactive Google authentication, with credit fallback disabled.                               |
 | `antigravity-free -Prompt 'Inspect the approved fixture.'`           | Free Gemini-compatible headless mode. Use an approved isolated directory.                              |
 | `antigravity-api -ConfirmBillingDisabled -Prompt 'Reply GEMINI_OK.'` | Direct Google API with your confirmed billing-disabled project and a masked prompt.                    |
-| `ai-team .\tools\agents\team.example.json`                           | Sequential approved assignments with a per-repository lock. Review the example before running.         |
+| `ai-team .\tools\agents\team.example.json`                           | Sequential free-only assignments with a per-repository lock. Review the example before running.        |
 | `agent-auto .\native-task.json`                                      | Native Codex task with a local checkpoint and an optional approved free handoff.                       |
 | `ai-resume 'C:\path\checkpoint.json'`                                | Resume a pending free handoff after reviewing existing changes.                                        |
 
@@ -90,14 +90,18 @@ same approved file as another read-only input. Give each editable file one
 owner. A failed task blocks its declared dependants while independent tasks
 continue. A team manifest never merges or pushes.
 
-The team runner validates registered branches, checks native edits against
-ownership and gives Antigravity a disposable snapshot of the approved
-committed files. The lead reviews the changed snapshot separately and applies
-approved changes to the appropriate worktree. Claude uses selected committed
-files and returns findings, with no workspace write or terminal tools in
-review mode. Native Codex can read its local worktree and the launcher
-checks reported edits after the run. Keep private files outside agent
-worktrees.
+Set `freeOnly: true` to reject native dispatch. Codex Free and Antigravity
+receive disposable snapshots of the approved committed files. The host handles
+Git, dependency installation and tests. Review proposed snapshot changes and
+apply them to the assigned worktree before starting a downstream assignment
+that needs those edits. Dependencies control order and failure propagation.
+Claude reviews selected committed files in read-only mode.
+
+The team prints its checkpoint path on launch. To resume with the original
+manifest, run `ai-team .\tools\agents\team.example.json --resume 'C:\path\checkpoint.json'`.
+Completed assignments are reused while their registered branch base and
+snapshot are available. Inspect any partial snapshot before retrying a failed
+assignment. Use `ai-resume` for a pending handoff created by `agent-auto`.
 
 For native-to-free continuation, supply a local JSON task with
 `nativePrompt`, a separate `freePrompt`, and

@@ -45,6 +45,21 @@ test('external tasks require approval and reject private or escaping paths', () 
     ).toThrow('scope');
 });
 
+test('free-only manifests reject native and unregistered modes', () => {
+  for (const mode of ['codex-native', 'paid-fallback'])
+    expect(() =>
+      validateManifest({ freeOnly: true, tasks: [{ ...review, mode }] }),
+    ).toThrow();
+  expect(() =>
+    validateManifest({
+      freeOnly: true,
+      tasks: [
+        { ...review, mode: 'codex-free', approvedForExternalInference: false },
+      ],
+    }),
+  ).toThrow('approval');
+});
+
 test('rejects future dependencies, duplicate writers and writing review tasks', () => {
   expect(() =>
     validateManifest({ tasks: [{ ...review, dependsOn: ['future'] }] }),
@@ -135,63 +150,92 @@ test('validates Git registrations, skips dependants and runs independent review 
   }
 });
 
-test('runs Antigravity in a committed-source snapshot and flags writes outside its assigned paths', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'agent-scope-'));
-  const repository = join(folder, 'root');
-  const registered = join(folder, 'frontend');
-  const git = (...args) =>
-    execFileSync('git', args, { cwd: repository, stdio: 'ignore' });
-  const previous = process.env.AGENT_AGY_EXE;
-  const snapshots = [];
-  process.env.AGENT_AGY_EXE = 'synthetic-cli';
-  try {
-    await mkdir(repository);
-    git('init', '-q');
-    await writeFile(join(repository, 'README.md'), 'Committed fixture only\n');
-    git('add', 'README.md');
-    git(
-      '-c',
-      'user.name=Fixture',
-      '-c',
-      'user.email=fixture@example.invalid',
-      'commit',
-      '-qm',
-      'fixture',
-    );
-    git('worktree', 'add', '-qb', 'agent/frontend', registered);
-    await writeFile(
-      join(registered, 'README.md'),
-      'Uncommitted working state\n',
-    );
-    const task = {
-      ...review,
-      id: 'frontend',
-      mode: 'antigravity-free',
-      branch: 'agent/frontend',
-      allowedModifications: ['Fixture.jsx'],
-    };
-    const run = jest.fn(async (snapshot, script) => {
-      snapshots.push(snapshot);
-      expect(await readFile(join(snapshot, 'README.md'), 'utf8')).toBe(
+test.each([
+  ['antigravity-free', 'antigravity.js', 'AGENT_AGY_EXE'],
+  ['codex-free', 'codex-free.js', 'AGENT_CODEX_EXE'],
+])(
+  'runs %s in a committed-source snapshot and enforces assigned paths',
+  async (mode, launcher, executable) => {
+    const folder = await mkdtemp(join(tmpdir(), 'agent-scope-'));
+    const repository = join(folder, 'root');
+    const registered = join(folder, 'frontend');
+    const git = (...args) =>
+      execFileSync('git', args, { cwd: repository, stdio: 'ignore' });
+    const previous = process.env[executable];
+    const snapshots = [];
+    process.env[executable] = 'synthetic-cli';
+    try {
+      await mkdir(repository);
+      git('init', '-q');
+      await writeFile(
+        join(repository, 'README.md'),
         'Committed fixture only\n',
       );
-      expect(script).toBe('antigravity.js');
-      await writeFile(join(snapshot, 'Undeclared.jsx'), 'out of scope');
-      return 0;
-    });
-    const result = await runTeam({ tasks: [task] }, repository, run);
-    expect(result[0].status).toBe('outside-assignment');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(await readFile(join(registered, 'README.md'), 'utf8')).toBe(
-      'Uncommitted working state\n',
-    );
-  } finally {
-    if (previous === undefined) delete process.env.AGENT_AGY_EXE;
-    else process.env.AGENT_AGY_EXE = previous;
-    const temp = await realpath(tmpdir());
-    for (const prepared of [folder, ...snapshots]) {
-      if (dirname(await realpath(prepared)) === temp)
-        await rm(prepared, { recursive: true, force: true });
+      git('add', 'README.md');
+      git(
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        'commit',
+        '-qm',
+        'fixture',
+      );
+      git('worktree', 'add', '-qb', 'agent/frontend', registered);
+      await writeFile(
+        join(registered, 'README.md'),
+        'Uncommitted working state\n',
+      );
+      const task = {
+        ...review,
+        id: 'frontend',
+        mode,
+        branch: 'agent/frontend',
+        allowedModifications: ['Fixture.jsx'],
+      };
+      const run = jest.fn(async (snapshot, script) => {
+        snapshots.push(snapshot);
+        expect(await readFile(join(snapshot, 'README.md'), 'utf8')).toBe(
+          'Committed fixture only\n',
+        );
+        expect(script).toBe(launcher);
+        await writeFile(join(snapshot, 'Undeclared.jsx'), 'out of scope');
+        return 0;
+      });
+      const result = await runTeam({ tasks: [task] }, repository, run);
+      expect(result[0].status).toBe('outside-assignment');
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(await readFile(join(registered, 'README.md'), 'utf8')).toBe(
+        'Uncommitted working state\n',
+      );
+      run.mockImplementation(async (snapshot, script) => {
+        snapshots.push(snapshot);
+        expect(script).toBe(launcher);
+        await writeFile(join(snapshot, 'Fixture.jsx'), 'Approved edit');
+        return run.mock.calls.length === 2 ? 1 : 0;
+      });
+      const input = { freeOnly: true, tasks: [task] };
+      const checkpoint = { path: join(folder, 'checkpoint.json') };
+      expect(
+        (await runTeam(input, repository, run, undefined, checkpoint))[0]
+          .status,
+      ).toBe('failed');
+      const resume = { ...checkpoint, resume: true };
+      expect(
+        (await runTeam(input, repository, run, undefined, resume))[0].status,
+      ).toBe('complete');
+      expect(
+        (await runTeam(input, repository, run, undefined, resume))[0].status,
+      ).toBe('complete');
+      expect(run).toHaveBeenCalledTimes(3);
+    } finally {
+      if (previous === undefined) delete process.env[executable];
+      else process.env[executable] = previous;
+      const temp = await realpath(tmpdir());
+      for (const prepared of [folder, ...snapshots]) {
+        if (dirname(await realpath(prepared)) === temp)
+          await rm(prepared, { recursive: true, force: true });
+      }
     }
-  }
-});
+  },
+);

@@ -1,20 +1,13 @@
 {
+  "freeOnly": true,
   "tasks": [
     {
       "id": "lead-check",
       "role": "lead",
-      "mode": "codex-native",
+      "mode": "codex-free",
       "branch": "agent/codex",
-      "prompt": "Read README.md and report the project name. Leave the checkout unchanged.",
-      "sourceFiles": ["README.md"]
-    },
-    {
-      "id": "independent-review",
-      "role": "reviewer",
-      "mode": "claude-review",
-      "branch": "agent/claude",
       "approvedForExternalInference": true,
-      "prompt": "Review only the approved committed README for two concrete accessibility or testing documentation improvements.",
+      "prompt": "Read README.md and report the project name. Leave the snapshot unchanged.",
       "sourceFiles": ["README.md"]
     },
     {
@@ -22,8 +15,19 @@
       "role": "frontend",
       "mode": "antigravity-free",
       "branch": "agent/antigravity",
+      "dependsOn": ["lead-check"],
       "approvedForExternalInference": true,
-      "prompt": "Read the approved README and suggest a concise dashboard component inventory in your response. Leave the snapshot files unchanged.",
+      "prompt": "Use only the dedicated file read tool to read README.md, using its absolute path in the current workspace. Suggest a concise dashboard component inventory. Leave files unchanged and do not use terminal tools.",
+      "sourceFiles": ["README.md"]
+    },
+    {
+      "id": "independent-review",
+      "role": "reviewer",
+      "mode": "claude-review",
+      "branch": "agent/claude",
+      "dependsOn": ["interface-handoff"],
+      "approvedForExternalInference": true,
+      "prompt": "Review only the approved committed README for concrete accessibility or testing documentation improvements.",
       "sourceFiles": ["README.md"]
     }
   ]
