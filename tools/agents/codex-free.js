@@ -3,6 +3,7 @@ const { mkdtemp, rm } = require('node:fs/promises');
 const { join } = require('node:path');
 const { createGateway, retryDelay } = require('./gateway');
 const { routesByUse } = require('./routes');
+const { gatewayMode, verifiedOmniRoute } = require('./omniroute');
 
 const gateway = 'http://127.0.0.1:31415';
 const retryable = new Set([429, 502, 503, 504]);
@@ -121,8 +122,17 @@ async function main() {
   const routes = [];
   let bridge;
   try {
-    for (const profile of routesByUse.responses)
-      routes.push(createGateway({ gateway, profile }));
+    const alternate = verifiedOmniRoute('responses');
+    if (gatewayMode() !== 'omniroute')
+      for (const profile of routesByUse.responses) {
+        try {
+          routes.push(createGateway({ gateway, profile }));
+        } catch (error) {
+          if (!alternate) throw error;
+          console.error('Skipping unavailable FreeLLMAPI profile ' + profile);
+        }
+      }
+    if (alternate) routes.push(alternate);
     bridge = await routes[0].bridge({
       responses: true,
       dispatch: routeResponses(routes, Date.now, (seconds) =>
@@ -188,7 +198,7 @@ async function main() {
     });
     for (const route of routes) {
       for (const row of route.analytics())
-        console.error('FreeLLMAPI route ' + JSON.stringify(row));
+        console.error('Free agent route ' + JSON.stringify(row));
     }
     process.exitCode = result ?? 1;
   } finally {

@@ -28,6 +28,7 @@ $AgentLauncherRoot = $PSScriptRoot
 function codex-native { & codex @args }
 function codex-free { Invoke-AgentCodexScript 'codex-free.js' $args }
 function claude-free { & node (Join-Path $AgentLauncherRoot 'orchestrator.js') @args }
+function gemini-free { & node (Join-Path $AgentLauncherRoot 'gemini-free.js') @args }
 function Add-AgentAntigravityPath {
     $directory = Join-Path $env:USERPROFILE '.gemini/bin'
     if (!(Test-Path -LiteralPath (Join-Path $directory 'agy.exe') -PathType Leaf)) { return }
@@ -137,6 +138,12 @@ function antigravity-free {
 function ai-status { & node (Join-Path $AgentLauncherRoot 'diagnostics.js') status @args }
 function ai-doctor { & node (Join-Path $AgentLauncherRoot 'diagnostics.js') doctor @args }
 function ai-models { & node (Join-Path $AgentLauncherRoot 'diagnostics.js') models @args }
+function ai-verify-omni { & node (Join-Path $AgentLauncherRoot 'verify-omniroute.js') }
+function ai-gateway {
+    param([ValidateSet('freellmapi','omniroute','fallback')] [string] $Mode)
+    if ($Mode) { $env:AGENT_FREE_GATEWAY = $Mode.ToLowerInvariant() }
+    if ($env:AGENT_FREE_GATEWAY) { $env:AGENT_FREE_GATEWAY } else { 'freellmapi' }
+}
 function ai-team {
     $previousAgy = $env:AGENT_AGY_EXE
     $previousCodex = $env:AGENT_CODEX_EXE

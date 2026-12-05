@@ -63,6 +63,75 @@ function assertGatewayVersion() {
   }
 }
 
+async function createAgentBridge({ responses = false, dispatch }) {
+  const token = randomBytes(32).toString('base64url');
+  const controller = new AbortController();
+  const errors = [];
+  const server = createServer(async (req, res) => {
+    try {
+      const path = new URL(req.url, 'http://127.0.0.1').pathname;
+      if (
+        req.method !== 'POST' ||
+        !(responses
+          ? path === '/v1/responses'
+          : ['/v1/messages', '/v1/messages/count_tokens'].includes(path)) ||
+        (req.headers.authorization !== 'Bearer ' + token &&
+          req.headers['x-api-key'] !== token)
+      ) {
+        res.writeHead(403).end();
+        return;
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 512000) {
+          res.writeHead(413).end();
+          return;
+        }
+        chunks.push(chunk);
+      }
+      const client = new AbortController();
+      res.once('close', () => client.abort());
+      const response = await dispatch(path, JSON.parse(Buffer.concat(chunks)), {
+        signal: AbortSignal.any([controller.signal, client.signal]),
+        beta: req.headers['anthropic-beta'],
+      });
+      if (!response.ok) errors.push(response.status);
+      res.writeHead(response.status, {
+        'Content-Type':
+          response.headers.get('content-type') ?? 'application/json',
+        ...(response.headers.has('retry-after') && {
+          'Retry-After': response.headers.get('retry-after'),
+        }),
+      });
+      if (response.body) await pipeline(Readable.fromWeb(response.body), res);
+      else res.end();
+    } catch {
+      if (!res.headersSent)
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+      if (!res.destroyed)
+        res.end(
+          '{"type":"error","error":{"type":"api_error","message":"Local agent bridge failed"}}',
+        );
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return {
+    origin: 'http://127.0.0.1:' + server.address().port,
+    token,
+    errors,
+    close: () => {
+      controller.abort();
+      server.closeAllConnections();
+      return new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
 function createGateway(config) {
   assertGatewayVersion();
   const gateway = new URL(config.gateway);
@@ -219,77 +288,8 @@ function createGateway(config) {
     return request(geminiGatewayPath(action, id, platform), body, options);
   }
 
-  async function bridge({ responses = false, dispatch = send } = {}) {
-    const token = randomBytes(32).toString('base64url');
-    const controller = new AbortController();
-    const errors = [];
-    const server = createServer(async (req, res) => {
-      try {
-        const path = new URL(req.url, gateway).pathname;
-        if (
-          req.method !== 'POST' ||
-          !(responses
-            ? path === '/v1/responses'
-            : ['/v1/messages', '/v1/messages/count_tokens'].includes(path)) ||
-          (req.headers.authorization !== 'Bearer ' + token &&
-            req.headers['x-api-key'] !== token)
-        ) {
-          res.writeHead(403).end();
-          return;
-        }
-        const chunks = [];
-        let size = 0;
-        for await (const chunk of req) {
-          size += chunk.length;
-          if (size > 512000) {
-            res.writeHead(413).end();
-            return;
-          }
-          chunks.push(chunk);
-        }
-        const client = new AbortController();
-        res.once('close', () => client.abort());
-        const response = await dispatch(
-          path,
-          JSON.parse(Buffer.concat(chunks)),
-          {
-            signal: AbortSignal.any([controller.signal, client.signal]),
-            beta: req.headers['anthropic-beta'],
-          },
-        );
-        if (!response.ok) errors.push(response.status);
-        res.writeHead(response.status, {
-          'Content-Type':
-            response.headers.get('content-type') ?? 'application/json',
-          ...(response.headers.has('retry-after') && {
-            'Retry-After': response.headers.get('retry-after'),
-          }),
-        });
-        if (response.body) await pipeline(Readable.fromWeb(response.body), res);
-        else res.end();
-      } catch {
-        if (!res.headersSent)
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-        if (!res.destroyed)
-          res.end(
-            '{"type":"error","error":{"type":"api_error","message":"Local agent bridge failed"}}',
-          );
-      }
-    });
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
-    });
-    return {
-      origin: 'http://127.0.0.1:' + server.address().port,
-      token,
-      errors,
-      close: () => {
-        controller.abort();
-        server.closeAllConnections();
-        return new Promise((resolve) => server.close(resolve));
-      },
-    };
+  function bridge({ responses = false, dispatch = send } = {}) {
+    return createAgentBridge({ responses, dispatch });
   }
 
   function analytics() {
@@ -331,4 +331,9 @@ function createGateway(config) {
     },
   };
 }
-module.exports = { createGateway, retryDelay, geminiGatewayPath };
+module.exports = {
+  createGateway,
+  createAgentBridge,
+  retryDelay,
+  geminiGatewayPath,
+};

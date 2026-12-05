@@ -48,6 +48,25 @@ recorded PID and child processes are gone before removing only that stale lock.
 
 ## Routing and limits
 
+`ai-gateway freellmapi` uses the existing dedicated profiles and is the default
+for a new PowerShell session. `ai-gateway fallback` enables an independently
+verified OmniRoute alternative for compatible protocols. `ai-gateway omniroute`
+requires that alternative and exits if verification or key policy is missing.
+Fallback applies to eligible HTTP failures before a response starts. It does
+not replay an interrupted tool stream.
+
+The OmniRoute launcher pins `orfree/openrouter/free` and uses the local
+`AI-Agents-Free` credential stored with Windows user-bound encryption.
+The key must allow that model alone, with combos disabled. Only a protocol
+with a successful live streaming and tool-result receipt is eligible.
+Run `ai-verify-omni` after setting up or changing the route. It verifies
+authentication first, then tests each protocol with a synthetic fixture.
+
+`gemini-free 'Read the approved fixture and report its result.'` runs the
+pinned Gemini CLI with an isolated configuration and file tools. Use an approved
+workspace without project `.env` or Gemini settings. The example team manifest
+uses Gemini CLI for the frontend role on the registered frontend branch.
+
 Desktop 0.16.60 runs the verified gateway wire implementation. An upgrade
 requires rechecking exact provider-qualified dispatch before inference
 continues. No launcher changes the active dashboard profile or uses Fusion.

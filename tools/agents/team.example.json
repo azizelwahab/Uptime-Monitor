@@ -13,7 +13,7 @@
     {
       "id": "interface-handoff",
       "role": "frontend",
-      "mode": "antigravity-free",
+      "mode": "gemini-free",
       "branch": "agent/antigravity",
       "dependsOn": ["lead-check"],
       "approvedForExternalInference": true,

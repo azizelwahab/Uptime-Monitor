@@ -13,6 +13,8 @@ const { z } = require('zod');
 const assert = require('node:assert/strict');
 const { runInNewContext } = require('node:vm');
 const { createGateway } = require('./gateway');
+const { gatewayMode, verifiedOmniRoute } = require('./omniroute');
+const { routeResponses } = require('./codex-free');
 const { runClaude, schema } = require('./claude-client');
 
 const taskSchema = z.strictObject({
@@ -355,7 +357,35 @@ async function main() {
     mode === 'review'
       ? (config.reviewProfile ?? config.profile)
       : config.profile;
-  const gateway = createGateway({ ...config, profile });
+  const alternate = verifiedOmniRoute('messages');
+  let primary;
+  if (gatewayMode() !== 'omniroute') {
+    try {
+      primary = createGateway({ ...config, profile });
+    } catch (error) {
+      if (!alternate) throw error;
+      console.error('Skipping unavailable FreeLLMAPI profile ' + profile);
+    }
+  }
+  let gateway = primary ?? alternate;
+  if (primary && alternate) {
+    const dispatch = routeResponses(
+      [primary, alternate],
+      Date.now,
+      () => {},
+      (body) => body,
+    );
+    gateway = {
+      ...primary,
+      send: dispatch,
+      bridge: () => primary.bridge({ dispatch }),
+      analytics: () => [...primary.analytics(), ...alternate.analytics()],
+      close: () => {
+        primary.close();
+        alternate.close();
+      },
+    };
+  }
   const temporaryRoot = await realpath(tmpdir());
   const cwd = await mkdtemp(join(temporaryRoot, 'uptime-delegate-'));
   try {

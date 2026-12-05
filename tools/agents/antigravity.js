@@ -9,6 +9,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { createGateway, retryDelay } = require('./gateway');
 const { routeResponses } = require('./codex-free');
 const { routesByUse } = require('./routes');
+const { gatewayMode, verifiedOmniRoute } = require('./omniroute');
 
 const google = 'generativelanguage.googleapis.com';
 const models = new Set(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
@@ -220,7 +221,12 @@ function isolatedEnvironment(relay) {
   };
 }
 
-const workspaceFileTools = new Set(['read_file', 'write_file', 'edit_file']);
+const workspaceFileTools = new Set([
+  'read_file',
+  'write_file',
+  'edit_file',
+  'replace',
+]);
 
 function fileToolPayload(payload) {
   const tools = (payload.tools ?? [])
@@ -233,7 +239,13 @@ function fileToolPayload(payload) {
   return { ...payload, tools };
 }
 
-async function runFree(executable, prompt, allowRegression, fileOnly = false) {
+async function runFree(
+  executable,
+  prompt,
+  allowRegression,
+  fileOnly = false,
+  execute = runAntigravity,
+) {
   if (!executable || !prompt)
     throw new Error('Supply an Antigravity free prompt');
   const gateways = [];
@@ -243,19 +255,27 @@ async function runFree(executable, prompt, allowRegression, fileOnly = false) {
   let relay;
   try {
     const routes = [];
-    for (const profile of routesByUse.gemini) {
-      const gateway = createGateway({
-        gateway: 'http://127.0.0.1:31415',
-        profile,
-      });
+    const alternate = verifiedOmniRoute('gemini');
+    for (const profile of gatewayMode() === 'omniroute'
+      ? []
+      : routesByUse.gemini) {
+      let gateway;
       try {
+        gateway = createGateway({
+          gateway: 'http://127.0.0.1:31415',
+          profile,
+        });
         gateway.cooldownUntil();
         gateways.push(gateway);
         routes.push({ ...gateway, send: gateway.sendGemini });
       } catch {
-        gateway.close();
+        gateway?.close();
         console.error('Skipping unavailable dedicated profile ' + profile);
       }
+    }
+    if (alternate) {
+      gateways.push(alternate);
+      routes.push({ ...alternate, send: alternate.sendGemini });
     }
     if (!routes.length)
       throw new Error('No verified Gemini gateway route is configured');
@@ -283,15 +303,15 @@ async function runFree(executable, prompt, allowRegression, fileOnly = false) {
       },
       onStatus: (status) => {
         if (status >= 400)
-          console.error('FreeLLMAPI Gemini endpoint returned HTTP ' + status);
+          console.error('Free Gemini endpoint returned HTTP ' + status);
       },
     });
-    const result = await run(
+    const result = await execute(
       executable,
-      apiArgs(model, prompt, allowRegression),
+      model,
+      prompt,
+      allowRegression,
       isolatedEnvironment(relay),
-      'ignore',
-      true,
     );
     let reports = gateways.flatMap((gateway) => gateway.analytics());
     if (result === 0 && !reports.length) {
@@ -299,14 +319,24 @@ async function runFree(executable, prompt, allowRegression, fileOnly = false) {
       await new Promise((resolve) => setTimeout(resolve, 300));
       reports = gateways.flatMap((gateway) => gateway.analytics());
     }
-    console.error('FreeLLMAPI routes ' + JSON.stringify(reports));
+    console.error('Free agent routes ' + JSON.stringify(reports));
     if (result === 0 && !reports.some((route) => route.status === 'success'))
-      throw new Error('FreeLLMAPI did not confirm a successful approved route');
+      throw new Error('No successful approved Gemini route was recorded');
     return result;
   } finally {
     if (relay) await relay.close();
     for (const gateway of gateways) gateway.close();
   }
+}
+
+function runAntigravity(executable, model, prompt, allowRegression, env) {
+  return run(
+    executable,
+    apiArgs(model, prompt, allowRegression),
+    env,
+    'ignore',
+    true,
+  );
 }
 
 async function main() {
@@ -492,4 +522,5 @@ module.exports = {
   apiArgs,
   checkModel,
   googleFailure,
+  runFree,
 };
