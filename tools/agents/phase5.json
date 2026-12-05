@@ -1,0 +1,52 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "phase5-scope",
+      "role": "lead",
+      "mode": "codex-free",
+      "branch": "agent/codex",
+      "baseCommit": "45bb43447510140e12de517b4c75df2e8799ff03",
+      "approvedForExternalInference": true,
+      "prompt": "Read the approved Phase 4 baseline. Propose a prioritized Phase 5 backlog and acceptance criteria. Mark proposed scope as requiring owner approval. Leave files unchanged and do not run terminal commands.",
+      "sourceFiles": [
+        "README.md",
+        "frontend/src/pages/dashboard.jsx",
+        "frontend/src/pages/dashboard-data.js"
+      ]
+    },
+    {
+      "id": "phase5-frontend",
+      "role": "frontend",
+      "mode": "gemini-free",
+      "branch": "agent/antigravity",
+      "baseCommit": "45bb43447510140e12de517b4c75df2e8799ff03",
+      "approvedForExternalInference": true,
+      "dependsOn": [
+        "phase5-scope"
+      ],
+      "prompt": "Review the approved Phase 4 dashboard files. Propose up to three Phase 5 usability or accessibility improvements with concrete browser acceptance checks. Leave files unchanged and do not run terminal commands.",
+      "sourceFiles": [
+        "frontend/src/pages/dashboard.jsx",
+        "frontend/src/pages/dashboard-data.js"
+      ]
+    },
+    {
+      "id": "phase5-review",
+      "role": "reviewer",
+      "mode": "claude-review",
+      "branch": "agent/claude",
+      "baseCommit": "45bb43447510140e12de517b4c75df2e8799ff03",
+      "approvedForExternalInference": true,
+      "dependsOn": [
+        "phase5-frontend"
+      ],
+      "prompt": "Independently assess Phase 5 readiness from the approved Phase 4 baseline. Return evidence-backed release risks and a short regression test checklist. Leave files unchanged.",
+      "sourceFiles": [
+        "README.md",
+        "frontend/src/pages/dashboard.jsx",
+        "frontend/src/pages/dashboard-data.js"
+      ]
+    }
+  ]
+}
