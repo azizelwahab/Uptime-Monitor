@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../auth.jsx';
-import { Chart, State, metric, useData, when } from './operations.jsx';
+import {
+  Chart,
+  State,
+  liveInterval,
+  metric,
+  useData,
+  when,
+} from './operations.jsx';
 import {
   certificateState,
   completedHour,
@@ -147,6 +154,8 @@ function ActivityPanel({ id, kind, title, children, link, empty }) {
   const query = useData(
     [kind, 'overview', id],
     monitorPath(id) + '/' + kind + '?limit=5',
+    true,
+    liveInterval,
   );
   const rows = query.data?.[kind] ?? [];
   return (
@@ -218,12 +227,9 @@ function History({ id }) {
   );
 }
 
-function MonitorAnalytics({ id }) {
-  const [window, setWindow] = useState(() => ({
-    hours: 24,
-    end: completedHour(),
-  }));
-  const range = coverageWindow(window.hours, window.end);
+function MonitorAnalytics({ id, asOf }) {
+  const [windowHours, setWindowHours] = useState(24);
+  const range = coverageWindow(windowHours, completedHour(asOf));
   const query = useData(
     ['analytics', id, range.start, range.end],
     monitorPath(id) + '/analytics?' + new URLSearchParams(range),
@@ -245,11 +251,11 @@ function MonitorAnalytics({ id }) {
           {dashboardWindows.map(({ label, name, hours }) => (
             <button
               type="button"
-              className={'btn ' + (window.hours === hours ? 'btn-primary' : '')}
+              className={'btn ' + (windowHours === hours ? 'btn-primary' : '')}
               key={hours}
               aria-label={name}
-              aria-pressed={window.hours === hours}
-              onClick={() => setWindow({ hours, end: completedHour() })}
+              aria-pressed={windowHours === hours}
+              onClick={() => setWindowHours(hours)}
             >
               {label}
             </button>
@@ -283,7 +289,7 @@ function MonitorAnalytics({ id }) {
               <div>
                 <dt className="muted text-sm">Observed hours</dt>
                 <dd className="text-xl font-semibold">
-                  {summary.observedHours} of {window.hours}
+                  {summary.observedHours} of {windowHours}
                 </dd>
               </div>
             </dl>
@@ -329,7 +335,7 @@ export function DashboardPage() {
   const query = useQuery({
     queryKey: ['monitors', 'overview'],
     queryFn: ({ signal }) => loadMonitors(api, signal),
-    refetchInterval: 30000,
+    refetchInterval: liveInterval,
   });
   const monitors = query.data ?? [];
   const monitor = monitors.find(({ id }) => id === selected) ?? monitors[0];
@@ -361,7 +367,11 @@ export function DashboardPage() {
                 </select>
               </label>
             </section>
-            <MonitorAnalytics key={monitor.id} id={monitor.id} />
+            <MonitorAnalytics
+              key={monitor.id}
+              id={monitor.id}
+              asOf={query.dataUpdatedAt}
+            />
             <History id={monitor.id} />
           </>
         ) : (

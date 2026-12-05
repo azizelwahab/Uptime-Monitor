@@ -32,6 +32,7 @@ import {
 import { useSession } from '../auth.jsx';
 
 const pageSize = 20;
+export const liveInterval = 15000;
 const hour = 3_600_000;
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const date = new Intl.DateTimeFormat(undefined, {
@@ -138,12 +139,13 @@ function useAction() {
   return { run, pending, error, message };
 }
 
-export function useData(key, path, enabled = true) {
+export function useData(key, path, enabled = true, refetchInterval) {
   const { api } = useSession();
   return useQuery({
     queryKey: key,
     queryFn: ({ signal }) => api(path, { signal }),
     enabled,
+    refetchInterval,
   });
 }
 
@@ -393,6 +395,8 @@ function MonitorCollection({ heartbeat = false }) {
   const list = useData(
     ['monitors', 'operations', offset],
     '/monitors?limit=' + pageSize + '&offset=' + offset,
+    true,
+    liveInterval,
   );
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState(null);
@@ -634,7 +638,12 @@ function Checks({ id }) {
 
 export function MonitorPage() {
   const { id } = useParams();
-  const query = useData(['monitor', id], '/monitors/' + encodeURIComponent(id));
+  const query = useData(
+    ['monitor', id],
+    '/monitors/' + encodeURIComponent(id),
+    true,
+    liveInterval,
+  );
   return (
     <State query={query}>
       <MonitorDetails key={id} id={id} monitor={query.data?.monitor} />
