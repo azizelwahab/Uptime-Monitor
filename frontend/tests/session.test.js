@@ -2,43 +2,83 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSession } from '../src/session.js';
 
-const tokens = (suffix) => ({ accessToken: 'access-' + suffix, refreshToken: 'refresh-' + suffix });
-const unauthorized = () => Response.json({ error: { code: 'INVALID_ACCESS_TOKEN', message: 'Invalid access token' } }, { status: 401 });
+const tokens = (suffix) => ({
+  accessToken: 'access-' + suffix,
+  refreshToken: 'refresh-' + suffix,
+});
+const unauthorized = () =>
+  Response.json(
+    {
+      error: { code: 'INVALID_ACCESS_TOKEN', message: 'Invalid access token' },
+    },
+    { status: 401 },
+  );
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const deferred = () => {
   let resolve;
-  const promise = new Promise((done) => { resolve = done; });
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 };
 
-function fixture(onRoute = () => { throw new Error('Unexpected route'); }) {
+function fixture(
+  onRoute = () => {
+    throw new Error('Unexpected route');
+  },
+) {
   const calls = [];
   const session = createSession(async (url, options) => {
     const path = url.replace('/api/v1', '');
-    const body = options.body === undefined ? undefined : JSON.parse(options.body);
+    const body =
+      options.body === undefined ? undefined : JSON.parse(options.body);
     const bearer = options.headers.Authorization;
     calls.push({ path, body, bearer, options });
     if (path === '/auth/login') return Response.json(tokens(body.email));
-    if (path === '/auth/me') return Response.json({ user: { id: bearer.replace('Bearer access-', ''), email: 'fixture@example.test' } });
+    if (path === '/auth/me')
+      return Response.json({
+        user: {
+          id: bearer.replace('Bearer access-', ''),
+          email: 'fixture@example.test',
+        },
+      });
     return onRoute(path, bearer, body);
   });
   return { session, calls };
 }
 
 test('registration and login post same-origin credentials, then fetch the profile', async () => {
-  const { session, calls } = fixture(() => Response.json({ user: { id: 'a' } }, { status: 201 }));
+  const { session, calls } = fixture(() =>
+    Response.json({ user: { id: 'a' } }, { status: 201 }),
+  );
   await session.register({ email: 'a', password: 'example password' });
   await session.login({ email: 'a', password: 'example password' });
   assert.equal(session.getSnapshot().user.id, 'a');
-  assert.deepEqual(calls.map(({ path }) => path), ['/auth/register', '/auth/login', '/auth/me']);
+  assert.deepEqual(
+    calls.map(({ path }) => path),
+    ['/auth/register', '/auth/login', '/auth/me'],
+  );
   assert.equal(calls[0].options.credentials, 'omit');
   assert.equal(calls[0].options.redirect, 'error');
   assert.equal(calls[2].bearer, 'Bearer access-a');
 });
 
 test('authentication errors preserve the server message and never publish a session', async () => {
-  const session = createSession(async () => Response.json({ error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' } }, { status: 401 }));
-  await assert.rejects(session.login({}), { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+  const session = createSession(async () =>
+    Response.json(
+      {
+        error: {
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid email or password',
+        },
+      },
+      { status: 401 },
+    ),
+  );
+  await assert.rejects(session.login({}), {
+    code: 'INVALID_CREDENTIALS',
+    message: 'Invalid email or password',
+  });
   assert.equal(session.getSnapshot().user, null);
   await assert.rejects(session.api('/monitors'), { status: 401 });
 });
@@ -47,7 +87,9 @@ test('concurrent expiration uses exactly one refresh rotation', async () => {
   const stage = deferred();
   const { session, calls } = fixture((path, bearer) => {
     if (path === '/auth/refresh') return stage.promise;
-    return bearer === 'Bearer access-a' ? unauthorized() : Response.json({ monitors: [] });
+    return bearer === 'Bearer access-a'
+      ? unauthorized()
+      : Response.json({ monitors: [] });
   });
   await session.login({ email: 'a' });
   const first = session.api('/monitors');
@@ -55,7 +97,10 @@ test('concurrent expiration uses exactly one refresh rotation', async () => {
   await tick();
   assert.equal(calls.filter(({ path }) => path === '/auth/refresh').length, 1);
   stage.resolve(Response.json(tokens('rotated')));
-  assert.deepEqual(await Promise.all([first, second]), [{ monitors: [] }, { monitors: [] }]);
+  assert.deepEqual(await Promise.all([first, second]), [
+    { monitors: [] },
+    { monitors: [] },
+  ]);
   assert.equal(calls.filter(({ path }) => path === '/auth/refresh').length, 1);
 });
 
@@ -89,13 +134,19 @@ test('logout during refresh clears the local session and revokes the newest toke
   await session.login({ email: 'b' });
   rotate.resolve(Response.json(tokens('rotated')));
   await Promise.all([pending, logout]);
-  assert.deepEqual(calls.find(({ path }) => path === '/auth/logout').body, { refreshToken: 'refresh-rotated' });
+  assert.deepEqual(calls.find(({ path }) => path === '/auth/logout').body, {
+    refreshToken: 'refresh-rotated',
+  });
   assert.equal(session.getSnapshot().user.id, 'b');
 });
 
 test('failed refresh clears the session and does not try replaying the refresh token', async () => {
   const { session, calls } = fixture((path) => {
-    if (path === '/auth/refresh') return Response.json({ error: { message: 'Invalid session' } }, { status: 401 });
+    if (path === '/auth/refresh')
+      return Response.json(
+        { error: { message: 'Invalid session' } },
+        { status: 401 },
+      );
     return unauthorized();
   });
   await session.login({ email: 'a' });
@@ -125,11 +176,17 @@ test('a pending former-tenant request cannot publish data after account switch',
 });
 
 test('transport errors show retryable feedback, and an unsafe destination is rejected', async () => {
-  const { session, calls } = fixture(() => { throw new Error('opaque private network failure'); });
+  const { session, calls } = fixture(() => {
+    throw new Error('opaque private network failure');
+  });
   await session.login({ email: 'a' });
   await assert.rejects(session.api('/monitors'), { code: 'NETWORK_ERROR' });
-  await assert.rejects(session.api('//elsewhere.test'), { code: 'INVALID_PATH' });
-  await assert.rejects(session.api('/monitors/%2e%2e/secret'), { code: 'INVALID_PATH' });
+  await assert.rejects(session.api('//elsewhere.test'), {
+    code: 'INVALID_PATH',
+  });
+  await assert.rejects(session.api('/monitors/%2e%2e/secret'), {
+    code: 'INVALID_PATH',
+  });
   assert.equal(calls.length, 3);
   assert.equal(session.getSnapshot().user.id, 'a');
 });

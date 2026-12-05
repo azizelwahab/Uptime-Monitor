@@ -8,9 +8,17 @@ export class ApiError extends Error {
 }
 
 function requireTokens(value) {
-  if (typeof value?.accessToken !== 'string' || !value.accessToken ||
-      typeof value?.refreshToken !== 'string' || !value.refreshToken) {
-    throw new ApiError('The server returned an invalid session.', 0, 'INVALID_SESSION');
+  if (
+    typeof value?.accessToken !== 'string' ||
+    !value.accessToken ||
+    typeof value?.refreshToken !== 'string' ||
+    !value.refreshToken
+  ) {
+    throw new ApiError(
+      'The server returned an invalid session.',
+      0,
+      'INVALID_SESSION',
+    );
   }
   return { accessToken: value.accessToken, refreshToken: value.refreshToken };
 }
@@ -35,8 +43,15 @@ export function createSession(fetcher = fetch) {
   }
 
   async function request(path, { method = 'GET', body, token, signal } = {}) {
-    if (!/^\/[a-z]/.test(path) || path.includes('\\') || path.includes('#') ||
-        path.split('?')[0].split('/').some((segment) => segment === '..' || /%2e|%2f|%5c/i.test(segment))) {
+    if (
+      !/^\/[a-z]/.test(path) ||
+      path.includes('\\') ||
+      path.includes('#') ||
+      path
+        .split('?')[0]
+        .split('/')
+        .some((segment) => segment === '..' || /%2e|%2f|%5c/i.test(segment))
+    ) {
       throw new ApiError('Invalid API path.', 0, 'INVALID_PATH');
     }
     let response;
@@ -56,7 +71,9 @@ export function createSession(fetcher = fetch) {
       });
     } catch (error) {
       if (signal?.aborted) throw signal.reason ?? error;
-      throw new ApiError('Could not reach the server. Check your connection and try again.');
+      throw new ApiError(
+        'Could not reach the server. Check your connection and try again.',
+      );
     }
 
     if (response.status === 204) return undefined;
@@ -68,7 +85,8 @@ export function createSession(fetcher = fetch) {
         data?.error?.code || 'REQUEST_FAILED',
       );
     }
-    if (data === null) throw new ApiError('The server returned an invalid response.');
+    if (data === null)
+      throw new ApiError('The server returned an invalid response.');
     return data;
   }
 
@@ -83,10 +101,13 @@ export function createSession(fetcher = fetch) {
   async function login(credentials) {
     if (active) throw new ApiError('Sign out before starting another session.');
     const thisRevision = ++revision;
-    const tokens = requireTokens(await request('/auth/login', { method: 'POST', body: credentials }));
+    const tokens = requireTokens(
+      await request('/auth/login', { method: 'POST', body: credentials }),
+    );
     try {
       const { user } = await request('/auth/me', { token: tokens.accessToken });
-      if (thisRevision !== revision || !user?.id) throw new ApiError('Sign-in could not be completed.');
+      if (thisRevision !== revision || !user?.id)
+        throw new ApiError('Sign-in could not be completed.');
       active = { tokens, controller: new AbortController(), pending: null };
       publish(user);
       return user;
@@ -105,12 +126,16 @@ export function createSession(fetcher = fetch) {
         body: { refreshToken: session.tokens.refreshToken },
         signal: AbortSignal.timeout(15000),
       })
-        .then((value) => { session.tokens = requireTokens(value); })
+        .then((value) => {
+          session.tokens = requireTokens(value);
+        })
         .catch((error) => {
           expire(session);
           throw error;
         })
-        .finally(() => { session.pending = null; });
+        .finally(() => {
+          session.pending = null;
+        });
     }
     return session.pending;
   }
@@ -127,17 +152,30 @@ export function createSession(fetcher = fetch) {
       signal.throwIfAborted();
       return response;
     } catch (error) {
-      if (error.status !== 401 || error.code !== 'INVALID_ACCESS_TOKEN' || signal.aborted) throw error;
+      if (
+        error.status !== 401 ||
+        error.code !== 'INVALID_ACCESS_TOKEN' ||
+        signal.aborted
+      )
+        throw error;
       await refresh(session, token);
       signal.throwIfAborted();
       const retryToken = session.tokens.accessToken;
       try {
-        const response = await request(path, { ...options, token: retryToken, signal });
+        const response = await request(path, {
+          ...options,
+          token: retryToken,
+          signal,
+        });
         signal.throwIfAborted();
         return response;
       } catch (retryError) {
-        if (retryError.status === 401 && retryError.code === 'INVALID_ACCESS_TOKEN' &&
-            retryToken === session.tokens.accessToken) expire(session);
+        if (
+          retryError.status === 401 &&
+          retryError.code === 'INVALID_ACCESS_TOKEN' &&
+          retryToken === session.tokens.accessToken
+        )
+          expire(session);
         throw retryError;
       }
     }
@@ -156,7 +194,10 @@ export function createSession(fetcher = fetch) {
       await revoke(session.tokens.refreshToken);
     } catch {
       if (revision === logoutRevision) {
-        publish(null, 'Signed out on this device. The server could not confirm session revocation.');
+        publish(
+          null,
+          'Signed out on this device. The server could not confirm session revocation.',
+        );
       }
     }
   }

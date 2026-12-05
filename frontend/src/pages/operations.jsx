@@ -40,8 +40,9 @@ const date = new Intl.DateTimeFormat(undefined, {
 });
 const utcHour = (value) =>
   new Date(value).toISOString().slice(0, 13) + ':00 UTC';
-const when = (value) => (value ? date.format(new Date(value)) : 'Unavailable');
-const metric = (value, unit = '') =>
+export const when = (value) =>
+  value ? date.format(new Date(value)) : 'Unavailable';
+export const metric = (value, unit = '') =>
   value == null ? 'Unavailable' : number.format(value) + unit;
 const words = (value) => value?.replaceAll('_', ' ') || 'Unspecified';
 
@@ -60,7 +61,7 @@ function Header({ eyebrow = 'Operations', title, children, action }) {
   );
 }
 
-function State({ query, empty, children }) {
+export function State({ query, empty, children }) {
   if (query.isPending)
     return (
       <p role="status" className="muted py-6">
@@ -137,7 +138,7 @@ function useAction() {
   return { run, pending, error, message };
 }
 
-function useData(key, path, enabled = true) {
+export function useData(key, path, enabled = true) {
   const { api } = useSession();
   return useQuery({
     queryKey: key,
@@ -1252,7 +1253,14 @@ export function completeHours(hours, start, end) {
   return data;
 }
 
-function Chart({ hours, label, keyName, unit, ceiling }) {
+export function Chart({
+  hours,
+  label,
+  keyName,
+  unit,
+  ceiling,
+  exactValues = true,
+}) {
   if (!hours.some((item) => item[keyName] != null)) {
     return (
       <p className="muted py-8 text-sm">
@@ -1263,7 +1271,11 @@ function Chart({ hours, label, keyName, unit, ceiling }) {
   return (
     <div
       role="img"
-      aria-label={label + ' by UTC hour. An exact-value table follows.'}
+      aria-label={
+        label +
+        ' by UTC hour.' +
+        (exactValues ? ' An exact-value table follows.' : '')
+      }
       className="h-52 min-w-0"
     >
       <ResponsiveContainer width="100%" height="100%">

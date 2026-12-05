@@ -27,7 +27,11 @@ export function summarizeMonitors(monitors) {
     const state = monitorHealth(monitor);
     counts[Object.hasOwn(counts, state) ? state : 'unknown'] += 1;
   }
-  return { ...counts, total: monitors.length, active: monitors.length - counts.paused };
+  return {
+    ...counts,
+    total: monitors.length,
+    active: monitors.length - counts.paused,
+  };
 }
 
 export function hourlySamples(hours, start, end) {
@@ -37,8 +41,10 @@ export function hourlySamples(hours, start, end) {
     const source = samples.get(time);
     series.push({
       time,
+      hour: new Date(time).toISOString(),
       completed: source?.completed ?? 0,
       averageResponseMs: source?.averageResponseMs ?? null,
+      successPercentage: source?.successPercentage ?? null,
     });
   }
   return series;
@@ -48,7 +54,8 @@ export function certificateState(monitor) {
   if (monitor.certificateError) return 'Verification failed';
   if (monitor.certificateRemainingSeconds == null) return 'No observation';
   if (monitor.certificateRemainingSeconds <= 0) return 'Expired';
-  if (monitor.certificateRemainingSeconds <= 7 * 24 * 60 * 60) return 'Expiring soon';
+  if (monitor.certificateRemainingSeconds <= 7 * 24 * 60 * 60)
+    return 'Expiring soon';
   return 'Valid';
 }
 

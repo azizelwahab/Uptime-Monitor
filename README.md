@@ -27,6 +27,11 @@ flowchart LR
 
 Use Node.js 22.13+ on the Node 22 line, or Node 24 and above, with npm. Running the service stack requires Docker with the Compose plugin.
 
+Start the local web app with `docker compose up -d --build --wait frontend worker`
+and open [http://127.0.0.1:8080](http://127.0.0.1:8080). The browser keeps both
+session tokens in memory. Reloading or closing the tab requires signing in
+again.
+
 1. From the workspace, enter `uptime-monitor`.
 2. Copy `.env.example` to `.env` using `Copy-Item .env.example .env` in PowerShell or `cp .env.example .env` in a POSIX shell.
 3. Run the following.
