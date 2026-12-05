@@ -220,12 +220,25 @@ function isolatedEnvironment(relay) {
   };
 }
 
-async function runFree(executable, prompt, allowRegression) {
+const workspaceFileTools = new Set(['read_file', 'write_file', 'edit_file']);
+
+function fileToolPayload(payload) {
+  const tools = (payload.tools ?? [])
+    .map(({ functionDeclarations = [] }) => ({
+      functionDeclarations: functionDeclarations.filter(({ name }) =>
+        workspaceFileTools.has(name),
+      ),
+    }))
+    .filter(({ functionDeclarations }) => functionDeclarations.length);
+  return { ...payload, tools };
+}
+
+async function runFree(executable, prompt, allowRegression, fileOnly = false) {
   if (!executable || !prompt)
     throw new Error('Supply an Antigravity free prompt');
   const gateways = [];
-  // Antigravity needs a Gemini-shaped model name. The relay sends the
-  // unchanged Gemini payload to the qualified Kilo model instead.
+  // Antigravity needs a Gemini-shaped model name. The relay dispatches the
+  // Gemini payload to an approved provider-qualified route.
   const model = 'gemini-3.5-flash-lite';
   let relay;
   try {
@@ -263,7 +276,10 @@ async function runFree(executable, prompt, allowRegression) {
       model,
       fetchUpstream: (target, { body, signal }) => {
         const action = new URL(target).pathname.split(':').at(-1);
-        return dispatch(action, JSON.parse(body), { signal });
+        const payload = JSON.parse(body);
+        return dispatch(action, fileOnly ? fileToolPayload(payload) : payload, {
+          signal,
+        });
       },
       onStatus: (status) => {
         if (status >= 400)
@@ -300,6 +316,7 @@ async function main() {
       executable,
       prompt,
       permission === 'regression',
+      permission === 'file-only',
     );
     return;
   }

@@ -85,7 +85,8 @@ fast-forward when the next assignment needs a newer base. Preserve any
 existing branch changes.
 
 Set each team task's ID, role, mode, branch, prompt, source paths, permitted
-edits and dependencies. Select the role in the manifest. A task can list the
+edits and dependencies. Pin the approved revision with `baseCommit` and
+set `requireChanges: true` when a proposed edit is required. A task can list the
 same approved file as another read-only input. Give each editable file one
 owner. A failed task blocks its declared dependants while independent tasks
 continue. A team manifest never merges or pushes.

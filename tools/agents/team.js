@@ -34,10 +34,15 @@ const taskSchema = z.strictObject({
   mode: z.enum(allowedMode),
   worktree: z.string().min(1).max(500).optional(),
   branch: z.string().regex(/^agent\/[\w/-]{1,60}$/),
+  baseCommit: z
+    .string()
+    .regex(/^[\da-f]{40}$/)
+    .optional(),
   prompt: z.string().min(1).max(2400),
   approvedForExternalInference: z.boolean().optional(),
   sourceFiles: z.array(z.string()).min(1).max(16),
   allowedModifications: z.array(z.string()).max(16).default([]),
+  requireChanges: z.boolean().default(false),
   dependsOn: z.array(id).max(16).default([]),
 });
 const schema = z.strictObject({
@@ -47,9 +52,10 @@ const schema = z.strictObject({
 
 function approvedPath(path) {
   return (
-    /^[\w/-]+(?:[.-][\w-]+)*\.(?:c?js|jsx|tsx?|css|html|json|md|sql)$/.test(
-      path,
-    ) &&
+    (path === 'frontend/nginx.conf' ||
+      /^[\w/-]+(?:[.-][\w-]+)*\.(?:c?js|jsx|tsx?|css|html|json|md|sql)$/.test(
+        path,
+      )) &&
     path
       .split('/')
       .every(
@@ -97,6 +103,14 @@ function validateManifest(input) {
       throw new Error('A task path is outside the supported source scope');
     if (task.mode === 'claude-review' && task.allowedModifications.length)
       throw new Error('Claude review is read-only');
+    if (
+      task.requireChanges &&
+      (!task.allowedModifications.length ||
+        !['codex-free', 'antigravity-free'].includes(task.mode))
+    )
+      throw new Error(
+        'Required edits need an assigned file and a free coding agent',
+      );
     for (const file of task.allowedModifications) {
       const key = file.toLowerCase();
       if (owners.has(key))
@@ -248,6 +262,8 @@ function cleanWorktree(directory, allowed = []) {
 
 async function executeTask(task, directory, run) {
   const head = git(directory, 'rev-parse', 'HEAD').trim();
+  if (task.baseCommit && task.baseCommit !== head)
+    throw new Error('Worktree HEAD does not match the approved base commit');
   const prompt =
     task.prompt +
     '\n\nApproved source: ' +
@@ -275,13 +291,13 @@ async function executeTask(task, directory, run) {
           'antigravity.js',
           'free',
           executable,
-          'default',
+          'file-only',
           prompt,
         );
     const changed = await changedSnapshot(snapshot, before);
     if (changed.some((file) => !task.allowedModifications.includes(file)))
       return { status: 'outside-assignment', snapshot, head };
-    const missingEdits = task.allowedModifications.length && !changed.length;
+    const missingEdits = task.requireChanges && !changed.length;
     return {
       status: code || missingEdits ? 'failed' : 'complete',
       snapshot,
@@ -359,6 +375,7 @@ async function runTeam(input, repository, run, signal, checkpoint) {
       throw new Error(
         'Checkpoint belongs to a different manifest or repository',
       );
+    state.completed = Object.assign(Object.create(null), state.completed);
     async function save() {
       if (!checkpoint) return;
       const temporary = checkpoint.path + '.' + randomUUID();

@@ -192,6 +192,7 @@ test.each([
         mode,
         branch: 'agent/frontend',
         allowedModifications: ['Fixture.jsx'],
+        requireChanges: true,
       };
       const run = jest.fn(async (snapshot, script) => {
         snapshots.push(snapshot);
@@ -215,6 +216,11 @@ test.each([
         return run.mock.calls.length === 2 ? 1 : 0;
       });
       const input = { freeOnly: true, tasks: [task] };
+      const wrongBase = { ...task, baseCommit: '0'.repeat(40) };
+      expect(
+        (await runTeam({ tasks: [wrongBase] }, repository, run))[0].status,
+      ).toBe('assignment-failed');
+      expect(run).toHaveBeenCalledTimes(1);
       const checkpoint = { path: join(folder, 'checkpoint.json') };
       expect(
         (await runTeam(input, repository, run, undefined, checkpoint))[0]
