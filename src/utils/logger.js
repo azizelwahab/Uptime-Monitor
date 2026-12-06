@@ -10,6 +10,7 @@ function error(event, cause) {
       event,
       name: cause.name,
       code: cause.code,
+      requestId: cause.requestId,
     }),
   );
 }

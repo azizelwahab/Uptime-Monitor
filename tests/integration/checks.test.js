@@ -222,6 +222,37 @@ test('transitions after three failures and resolves exactly one incident on reco
   ]);
 });
 
+test('an outbox insert failure rolls back the HTTP incident and allows replay', async () => {
+  const fail = processor(fixture(false));
+  await fail(job());
+  await fail(job());
+  const thirdOccurrence = job();
+  await pool.query(
+    'ALTER TABLE alert_outbox ADD CONSTRAINT fixture_reject_intent CHECK (false) NOT VALID',
+  );
+  try {
+    await expect(fail(thirdOccurrence)).rejects.toMatchObject({
+      code: '23514',
+    });
+    expect(await incidents()).toHaveLength(0);
+    expect(await read()).toMatchObject({
+      status: 'failing',
+      consecutive_failures: 2,
+    });
+  } finally {
+    await pool.query(
+      'ALTER TABLE alert_outbox DROP CONSTRAINT fixture_reject_intent',
+    );
+  }
+  await fail(thirdOccurrence);
+  const [incident] = await incidents();
+  const { rows } = await pool.query(
+    'SELECT event FROM alert_outbox WHERE incident_id=$1',
+    [incident.id],
+  );
+  expect(rows).toEqual([{ event: 'failure' }]);
+});
+
 test('concurrent duplicate deliveries use one Mongo result and count only once', async () => {
   const input = job();
   const seen = [];
@@ -340,8 +371,17 @@ test('worker metrics are aggregated on the protected API endpoint', async () => 
       metrics: createApiMetrics(redis, [checks], metricKey, pool),
     }),
   );
-  await api.get('/health/live').expect(200);
-  await api.get('/phase5-unknown').expect(404);
+  const live = await api
+    .get('/health/live')
+    .set('X-Request-ID', 'caller-controlled')
+    .expect(200);
+  const missing = await api.get('/phase5-unknown').expect(404);
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+  expect(live.headers['x-request-id']).toMatch(uuid);
+  expect(missing.headers['x-request-id']).toMatch(uuid);
+  expect(missing.headers['x-request-id']).not.toBe(
+    live.headers['x-request-id'],
+  );
   const metrics = await api.get('/metrics').expect(200);
   expect(metrics.text).toContain('uptime_checks_success_total 1');
   expect(metrics.text).toContain('uptime_check_duration_ms_sum 42');

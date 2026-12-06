@@ -122,11 +122,13 @@ The second migration run should report an empty list of applied SQL files. The i
 
 ## Known limitations
 
-A crash after committing an incident and before enqueueing its alert may lose the alert. This is an accepted MVP limitation. A future transactional outbox can save the alert intent in the same PostgreSQL transaction and dispatch it asynchronously.
+The Phase 5 candidate records alert intents in the incident transaction. A worker claims them with expiring PostgreSQL leases and uses stable BullMQ job IDs to deduplicate retries while Redis retains the original job. Queue acceptance is distinct from delivery. An ambiguous SMTP acknowledgement or loss of Redis data can still require operator investigation.
 
 Application-level IP checks cannot account for every deployment's routing. Use network-level egress controls if deploying outside this local setup. The heartbeat setup is intended for a single worker in the local stack.
 
 ## Further reading and troubleshooting
+
+See [local production-style deployment](docs/DEPLOYMENT.md), [backup and recovery](docs/RECOVERY.md), and the [Phase 5 execution report](docs/PHASE5_EXECUTION_REPORT.txt) for candidate evidence and remaining release gates.
 
 - [Architecture and worker behavior](docs/ARCHITECTURE.md)
 - [API requests and responses](docs/API.md)

@@ -5,6 +5,7 @@ const { createMonitorRouter } = require('./routes/monitors');
 const { createAlertChannelRouter } = require('./routes/alertChannels');
 const { createHeartbeatRouters } = require('./routes/heartbeats');
 const { HttpError, handleError } = require('./middleware/errors');
+const { requestId } = require('./middleware/requestId');
 
 function createApp({
   checkReadiness,
@@ -17,6 +18,7 @@ function createApp({
   production = false,
 }) {
   const app = express();
+  app.use(requestId);
   if (metrics) app.use(metrics.measure);
   app.use(
     helmet({

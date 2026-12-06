@@ -38,7 +38,10 @@ function handleError(error, _request, response, next) {
     return response.status(status).json({ error: { code, message } });
   }
   // Database and parser error messages can contain values from the request.
-  logger.error('http.request_failed', { name: 'Error' });
+  logger.error('http.request_failed', {
+    name: 'Error',
+    requestId: response.locals.requestId,
+  });
   const body = {
     error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
   };

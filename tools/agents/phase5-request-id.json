@@ -1,0 +1,17 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "request-correlation",
+      "role": "implementation",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-request-id",
+      "baseCommit": "86bf81e79be79c2c98d1b939336f3dfe99270b93",
+      "approvedForExternalInference": true,
+      "prompt": "Write only src/middleware/requestId.js. CommonJS export requestId middleware, generate server-only randomUUID, set response.locals.requestId and X-Request-ID response header, call next(). Ignore untrusted incoming request ID and never log headers. No shell commands. Host will wire and test.",
+      "sourceFiles": ["src/app.js", "src/middleware/errors.js"],
+      "allowedModifications": ["src/middleware/requestId.js"],
+      "requireChanges": true
+    }
+  ]
+}

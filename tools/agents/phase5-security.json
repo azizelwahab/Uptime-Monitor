@@ -1,0 +1,50 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "outbox-release-review",
+      "role": "reviewer",
+      "mode": "claude-review",
+      "branch": "agent/claude",
+      "baseCommit": "86bf81e79be79c2c98d1b939336f3dfe99270b93",
+      "approvedForExternalInference": true,
+      "prompt": "Read-only defensive review. Report at most two evidenced release-critical findings with exact line, safe regression test and correction. No attack reproduction or speculative problems. Check ownership, ordering, lease/ACK crash handling and queued credential exposure.",
+      "sourceFiles": [
+        "src/repositories/alertOutbox.js",
+        "src/repositories/alertCapture.js",
+        "src/services/alertOutboxDispatcher.js",
+        "src/repositories/incidents.js",
+        "src/repositories/heartbeats.js"
+      ]
+    },
+    {
+      "id": "auth-release-review",
+      "role": "reviewer",
+      "mode": "claude-review",
+      "branch": "agent/claude",
+      "baseCommit": "86bf81e79be79c2c98d1b939336f3dfe99270b93",
+      "approvedForExternalInference": true,
+      "prompt": "Read-only defensive review. Report at most two evidenced release-critical findings with exact line, safe regression test and correction. No attack reproduction or speculative problems. Check refresh rotation, tenant decisions, frontend token races and webhook credential handling.",
+      "sourceFiles": [
+        "src/services/auth.js",
+        "src/repositories/auth.js",
+        "frontend/src/session.js",
+        "src/workers/webhooks.js"
+      ]
+    },
+    {
+      "id": "egress-release-review",
+      "role": "reviewer",
+      "mode": "claude-review",
+      "branch": "agent/claude",
+      "baseCommit": "86bf81e79be79c2c98d1b939336f3dfe99270b93",
+      "approvedForExternalInference": true,
+      "prompt": "Read-only defensive review. Report at most two evidenced release-critical findings with exact line, safe regression test and correction. No attack reproduction or speculative problems. Check defensive outbound target validation, redirect safety and nginx ingress controls.",
+      "sourceFiles": [
+        "src/services/monitorTarget.js",
+        "src/utils/ssrf.js",
+        "frontend/nginx.conf"
+      ]
+    }
+  ]
+}
