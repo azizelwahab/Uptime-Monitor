@@ -2,6 +2,7 @@ const { createHash, randomBytes } = require('node:crypto');
 const { scheduledCheckId } = require('../utils/checkId');
 const { HttpError } = require('../middleware/errors');
 const { transaction } = require('./transaction');
+const { captureAlertIntents } = require('./alertCapture');
 
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 const credential = () => randomBytes(32).toString('base64url');
@@ -97,7 +98,9 @@ function createHeartbeatRepository(pool, maxPerUser) {
         'UPDATE incidents SET resolved_at=$2 WHERE monitor_id=$1 AND resolved_at IS NULL RETURNING *',
         [id, now],
       );
-      return { monitor, incident, event: 'recovery' };
+      const transition = { monitor, incident, event: 'recovery' };
+      if (incident) await captureAlertIntents(db, transition);
+      return transition;
     });
   }
 

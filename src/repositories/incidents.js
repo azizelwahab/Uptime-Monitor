@@ -1,4 +1,5 @@
 const { transaction } = require('./transaction');
+const { captureAlertIntents } = require('./alertCapture');
 
 async function applyCheck(pool, check) {
   return transaction(pool, async (db) => {
@@ -55,7 +56,9 @@ async function applyCheck(pool, check) {
       ));
       event = 'recovery';
     }
-    return { monitor, incident, event };
+    const transition = { monitor, incident, event };
+    if (incident) await captureAlertIntents(db, transition);
+    return transition;
   });
 }
 
