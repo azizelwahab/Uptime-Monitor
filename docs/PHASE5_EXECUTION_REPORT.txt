@@ -1,34 +1,125 @@
-UPTIME MONITOR — PHASE 5 EXECUTION
-
-Final status: In progress. The existing v0.4.0 release remains the stable baseline.
+UPTIME MONITOR — PHASE 5 EXECUTION REPORT
+Date: 6 December 2026 (Asia/Karachi)
+Final status: RELEASE CANDIDATE — ACCEPTANCE PENDING
 Candidate branch: phase5/integration
-Local application: http://127.0.0.1:8080
-Public deployment: None.
+Application code under final acceptance: f9e1555
+Release tag: None. Existing v0.4.0 tag preserved at 5d86a66.
+Stable local application: http://127.0.0.1:8080
+Deployment: Isolated local production-mode smoke completed. No public deployment.
 
-Phase 5.2A — VERIFIED FOUNDATION
-- Recovered uptime-outbox-phase5a.zip from Downloads and inspected its five files.
-- Main had no foundation changes. The existing development database recorded migrations through 009.
-- Imported the package on the isolated candidate. Preserved the earlier agent draft and untracked main files.
-- Passed JavaScript syntax, 13 foundation unit tests, and 10 real PostgreSQL tests against disposable PostgreSQL 16.
-- The isolated Compose backend integration suite passed all 64 tests, including migration repeatability.
-- Commit 344949a. Independent review is queued.
+PHASE RESULTS
 
-Phase 5.2B — IMPLEMENTED
-- The 5.2B/C archive was absent from the approved locations searched.
-- Scoped atomic capture assignment and independent foundation test review run through ai-team.
-- Stopped the initial Codex Free capture assignment after unsupported shell searches and stalled output. It produced no capture module. The host queue continued to the independent assignments.
-- Gemini CLI produced the capture helper. Host edits connected both transactional paths and made per-transaction database calls sequential.
-- Commit 2deadc2. Existing unit and isolated integration regression suites returned 151 and 64 passes. Production inline dispatch removal and new crash/replay evidence are under Phase 5.2C/D.
+5.2A — Recovered the Downloads foundation archive. Stable database history ended at
+009. Applied migration 010 to disposable PostgreSQL only. Thirteen foundation unit
+tests and ten PostgreSQL foundation tests passed. Commit 344949a.
 
-Phase 5.2C/D — IMPLEMENTED / VERIFICATION IN PROGRESS
-- Gemini generated the dispatcher. The first draft would have passed webhook secrets to Redis. It stayed in the agent worktree. A corrected snapshot removed credential data and separated queue ACK failures.
-- Host verified and corrected remaining default-email suppression and first-poll overlap defects. Production uses the worker outbox dispatcher. The old helper is retained for existing delivery regressions pending direct replacement-path acceptance.
-- A scoped Gemini real PostgreSQL and Redis test assignment is running independently of the candidate stack startup.
-- Claude reviewed the foundation. Claims of externally reachable SQL interpolation and unbounded retries were not substantiated by the private helper call sites, constant bounds and real PostgreSQL tests. Security acceptance for the full candidate remains pending.
-- Gemini identified minor test precision gaps for queue ordering and exact backoff seconds. Same-recipient failure-before-recovery and retry exhaustion are tested.
+5.2B — The 5.2B/C archive was absent from the searched locations. HTTP and heartbeat
+failure and recovery now capture durable intents within the incident transactions.
+Actual database regression proves rollback and successful replay. Commit 2deadc2.
 
-Phase 5.3–5.10 — PENDING / INDEPENDENT CHECKS IN PROGRESS
-- The local acceptance PowerShell procedure was drafted for isolated Compose projects. The GitHub CI assignment is queued after dispatcher tests. Frontend tests, build and candidate startup are running.
+5.2C/D — Worker production paths dispatch through the outbox. Isolated PostgreSQL
+and Redis tests verified deterministic queue IDs, lost-ack replay, expired-lease
+reclaim, disconnected producer retry, and suppression for deleted, changed and
+disabled webhook destinations. Old queue helpers remain for legacy tests. A live
+worker stop/restart replay command was rejected by automated shell policy before
+execution. Redis restart persistence and fenced replay were verified independently.
+Commits 4f4daeb, 8685ae9 and fa08efa.
 
-Gateways: FreeLLMAPI primary, verified OmniRoute fallback.
-No v1.0.0 tag or push has been made.
+5.3 — Loopback-only metrics report HTTP errors and outbox status, dispatch, failure
+and lease counts. The HTTP API sends a fresh X-Request-ID and records it with
+unexpected errors. A regression exercises supplied header rejection and distinct
+IDs. The refresh rollback test asserts the same ID appears in a redacted error log.
+Commits f158995, fa08efa and f9e1555.
+
+5.4 — Added pinned GitHub Actions CI and verified its YAML locally. The equivalent
+local PowerShell workflow ran. No hosted CI run. Commit 389af21.
+
+5.5 — Edge verified registration, login, logout, protected routes, monitor CRUD and
+pause/resume, incidents, analytics, heartbeat rotation and status, alert channel
+CRUD, network retry, pagination, keyboard skip navigation and mobile layout.
+A dedicated assistive-technology audit remains pending. Desktop and mobile captures
+are in the temporary uptime-phase5-browser-bbc77f8829734ac38ecfebd486ded7ce folder.
+
+5.6 — Five-second loopback workloads with two concurrent clients returned zero
+errors. Monitor list: 3,010 requests, 601.5 req/s, p50/p95/p99 3.13/5.16/7.52 ms.
+Readiness: 2,276 requests, 455.0 req/s, p50/p95/p99 4.22/6.13/7.37 ms. Auth load,
+worker and dispatcher throughput, and sustained CPU/RAM profiles were not measured. A single Docker snapshot during
+acceptance observed API 0.43% CPU/40.28 MiB and worker 22.50% CPU/34.61 MiB.
+
+5.7 — Disposable PostgreSQL fixture restore 702 ms, MongoDB fixture restore
+1,412 ms, isolated Redis persistence restart 1,285 ms. These are local drill
+measurements. Recovery procedures are in RECOVERY.md.
+
+5.8 — Claude scoped review completed against 86bf81e via the free Messages API.
+Host checked flagged interpolation, retry limits, refresh single-flight and TLS
+redirect behavior against code. The current redirect check applies on every hop.
+Timed-out DNS lookups can finish in the background. Same-event signature reuse
+within one second remains possible and receivers should deduplicate by event ID.
+The first dispatcher draft could have sent webhook signing credentials to Redis.
+It was kept isolated. The corrected implementation leaves credentials out of
+queue payloads and has a regression covering that behavior.
+
+5.9 — Architecture, recovery and deployment documentation updated. Production
+overlay validated and isolated local production mode reached HTTP 200 readiness
+using synthetic credentials and Mailpit. Hosted TLS and real SMTP remain untested.
+Commit 86bf81e.
+
+5.10 — The clean isolated run at 86bf81e passed 151 backend unit, 70 backend
+integration and 13 frontend tests. It also passed lint, format, production build,
+Compose build and smoke, credential-pattern screening and both npm audits.
+The initial Windows PowerShell run treated a warning on stderr as terminating.
+The runner now evaluates the actual native exit status.
+Syntax checks passed for 87 tracked JavaScript files. At fa08efa an existing
+strict log assertion failed on the new request ID. The f9e1555 test now verifies
+the ID matches the response and that the log still contains only safe fields.
+Final clean acceptance at f9e1555 exited 0 in uptime-phase5-c142d412c489:
+151 backend unit + 71 backend integration + 13 frontend = 235 executed,
+235 passed, 0 failed, 0 skipped. Both npm audits reported zero vulnerabilities.
+Compose verified migration completion, API, worker and frontend health. Nginx
+configuration and HTTP smoke passed. Jest reported a one-second shutdown warning
+and exited successfully. The runner stopped only its own isolated project.
+
+AGENTS AND INFERENCE
+
+- Gemini CLI generated scoped capture, dispatcher, test, documentation, CI,
+  metrics and request ID work through the host runner. Observed FreeLLMAPI route:
+  Kilo nvidia/nemotron-3-ultra-550b-a55b:free. Recorded total for completed
+  Gemini runs: 445,229 tokens.
+- Codex Free started the capture assignment and stalled after unsupported shell
+  searches. Its checkpoint was saved and Gemini completed the assignment. No
+  reliable token total for that attempt.
+- Claude review ran via the runner's FreeLLMAPI Messages API mode on the same
+  Kilo free route. The runner did not expose a reliable token count.
+- OmniRoute remained configured as fallback. No successful route switch to
+  OmniRoute was observed during this mission. Antigravity was not used.
+- Native Codex supervised, reviewed, wired reviewed code into the application,
+  corrected integration and test defects and maintained checkpoints and reports.
+
+GIT AND RELEASE
+
+Application commits: 344949a foundation, 2deadc2 capture, 389af21 CI, 4f4daeb
+dispatcher, 8685ae9 reliability and recovery, f158995 metrics, 86bf81e local
+acceptance and deployment, fa08efa rollback and correlation, f9e1555 redaction regression. This report is
+recorded in the following documentation-only commit. Stable main stayed at
+965aca8. Candidate working tree is clean after the report commit. There is no
+configured Git remote. No merge, tag, push or publication.
+
+REMAINING ACCEPTANCE
+
+Live worker stop/restart and notification replay still need a permitted run.
+Remaining profile and accessibility coverage is listed in the relevant phases.
+Hosted TLS, production SMTP and hosted CI are deployment follow-ups.
+
+Candidate release notes: transactional HTTP and heartbeat alert capture, fenced
+worker delivery retries, loopback telemetry, HTTP request correlation, and
+documented isolated CI, acceptance, deployment and restore procedures.
+
+REPEAT ACCEPTANCE IN WINDOWS POWERSHELL 5.1
+
+$repo = 'C:\Users\FBC\Documents\Aziz codes\Mid project\uptime-monitor'
+$testTree = Join-Path $env:TEMP ('uptime-phase5-accept-' + [guid]::NewGuid().ToString('N'))
+git -C $repo worktree add --detach $testTree phase5/integration
+if ($LASTEXITCODE -eq 0) { & (Join-Path $testTree 'scripts\phase5-acceptance.ps1') }
+
+FINAL VERDICT
+RELEASE CANDIDATE — ACCEPTANCE PENDING
