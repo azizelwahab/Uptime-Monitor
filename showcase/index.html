@@ -1,0 +1,84 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Uptime Monitor engineering portfolio by Aziz El Wahab">
+<title>Uptime Monitor | Aziz El Wahab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b111b;color:#f1f5f9;font-family:system-ui,sans-serif;line-height:1.65}
+main,nav,footer{max-width:1100px;margin:auto;padding:28px}
+nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #293749}
+a{color:#93c5fd;text-decoration:none}
+a:hover{text-decoration:underline}
+a:focus-visible{outline:2px solid #93c5fd;outline-offset:5px}
+.hero{padding:65px 0}
+h1{font-size:clamp(42px,7vw,80px);line-height:1.1;letter-spacing:-.05em;margin:15px 0}
+h2{margin-top:40px}
+p{color:#94a3b8}
+.tag{color:#93c5fd;font-size:13px;letter-spacing:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.card{background:#151f2d;border:1px solid #293749;border-radius:10px;padding:24px}
+.number{font-size:36px;font-weight:700;color:#4ade80}
+.button{display:inline-block;background:#93c5fd;color:#0b111b;padding:12px 24px;border-radius:6px;font-weight:600}
+.note{border-left:3px solid #fbbf24;padding:12px 20px;background:#151f2d}
+.stack{display:flex;flex-wrap:wrap;gap:9px}
+.stack span{border:1px solid #293749;padding:7px 12px;border-radius:5px}
+footer{border-top:1px solid #293749;color:#94a3b8}
+</style>
+</head>
+<body>
+<nav>
+<strong>UPTIME MONITOR</strong>
+<a href="https://github.com/azizelwahab/Uptime-Monitor">GitHub</a>
+</nav>
+<main>
+<section class="hero">
+<div class="tag">ENGINEERING PORTFOLIO / V1.0.0</div>
+<h1>Uptime Monitor</h1>
+<p>A self-hosted monitoring platform for HTTP availability,
+latency, incidents and heartbeats.</p>
+<a class="button" href="https://github.com/azizelwahab/Uptime-Monitor">Explore source code</a>
+</section>
+<div class="grid">
+<div class="card"><div class="number">235</div>Automated tests passed</div>
+<div class="card"><div class="number">0</div>Failed or skipped tests</div>
+<div class="card"><div class="number">7</div>Healthy local services at validation</div>
+<div class="card"><div class="number">28</div>Commits scanned for secrets</div>
+</div>
+<h2>Core capabilities</h2>
+<div class="grid">
+<div class="card"><strong>Uptime checks</strong><p>Scheduled HTTP checks and response-time tracking.</p></div>
+<div class="card"><strong>Incident management</strong><p>Failure detection and recovery history.</p></div>
+<div class="card"><strong>Reliable notifications</strong><p>Transactional outbox, retries and signed webhooks.</p></div>
+<div class="card"><strong>Authentication</strong><p>JWT access tokens and refresh-token rotation.</p></div>
+<div class="card"><strong>Heartbeat monitoring</strong><p>Detect missed signals from scheduled jobs.</p></div>
+<div class="card"><strong>Observability</strong><p>Historical analytics and monitoring dashboard.</p></div>
+</div>
+<h2>Architecture</h2>
+<div class="grid">
+<div class="card">React dashboard<br><small>Vite and Nginx</small></div>
+<div class="card">Express API<br><small>Authentication and management</small></div>
+<div class="card">BullMQ worker<br><small>Scheduled checks and alerts</small></div>
+<div class="card">Data layer<br><small>PostgreSQL, MongoDB and Redis</small></div>
+</div>
+<h2>Technology stack</h2>
+<div class="stack">
+<span>Node.js</span><span>Express.js</span><span>React</span>
+<span>PostgreSQL</span><span>MongoDB</span><span>Redis</span>
+<span>BullMQ</span><span>Docker</span><span>Jest</span>
+<span>Supertest</span><span>GitHub Actions</span>
+</div>
+<h2>Deployment status</h2>
+<div class="note">This website is a static portfolio showcase.
+The monitoring application has been verified locally using Docker Compose.
+Hosted monitoring and production email delivery are not yet available.</div>
+<h2>Developer</h2>
+<p>Aziz El Wahab | Computer Science student<br>
+Backend engineering, DevOps and distributed systems.</p>
+<a href="https://github.com/azizelwahab">GitHub</a>
+</main>
+<footer>Uptime Monitor v1.0.0 | Engineering portfolio</footer>
+</body>
+</html>
