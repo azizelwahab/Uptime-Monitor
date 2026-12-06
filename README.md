@@ -1,12 +1,23 @@
 # Uptime Monitor
 
-Uptime Monitor is a local backend for scheduling HTTP uptime checks, detecting incidents, and delivering failure and recovery emails. The API manages accounts and monitors. The worker runs checks and reconciles Redis schedules with PostgreSQL.
+Uptime Monitor is a self-hosted application for checking HTTP endpoints and
+scheduled jobs. Its dashboard brings monitor health, incident history, TLS
+observations and latency trends into one workspace. The API manages accounts
+and monitors. A separate BullMQ worker checks endpoints and delivers
+notifications through a transactional outbox.
+
+![Uptime Monitor overview with a synthetic account and historical fixtures](marketing/screenshots/dashboard.png)
+
+The [Render portfolio showcase](https://uptime-monitor-mimv.onrender.com/)
+contains screenshots and implementation details. Run the functional application
+locally using Docker Compose. The hosted service evaluation is documented in
+[Render deployment](docs/RENDER_DEPLOYMENT.md).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Client --> API[Express API]
+    Client[React dashboard] --> API[Express API]
     API --> PG[(PostgreSQL)]
     API --> Redis[(Redis and BullMQ)]
     API --> Mongo[(MongoDB)]
@@ -15,7 +26,7 @@ flowchart LR
     Worker --> PG
     Worker --> Mongo
     Worker --> Redis
-    Worker --> Mailpit
+    Worker --> Delivery[Email or signed webhook]
 ```
 
 - The Express 5 API exposes `GET /health/live` and `GET /health/ready`. Readiness checks PostgreSQL, MongoDB, Redis and Mailpit SMTP.
@@ -25,7 +36,8 @@ flowchart LR
 
 ## Setup
 
-Use Node.js 22.13+ on the Node 22 line, or Node 24 and above, with npm. Running the service stack requires Docker with the Compose plugin.
+Use Node.js 22.13+ on the Node 22 line, or Node 24 and above, with npm
+11.20.0. Running the service stack requires Docker with the Compose plugin.
 
 Start the local web app with `docker compose up -d --build --wait frontend worker`
 and open [http://127.0.0.1:8080](http://127.0.0.1:8080). The browser keeps both
@@ -43,6 +55,8 @@ docker compose up -d --build --wait
 docker compose ps --all
 docker compose logs migrate
 ```
+
+This repository uses the [MIT license](LICENSE).
 
 Open `http://127.0.0.1:3000/health/live` and `http://127.0.0.1:3000/health/ready`. The Mailpit UI is at `http://127.0.0.1:8025`. Run `docker compose down` to stop the stack and retain database volumes. The first build downloads packages and images. The running stack requires no hosted services.
 
