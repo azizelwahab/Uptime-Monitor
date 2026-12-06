@@ -333,17 +333,22 @@ test('checks and incidents require monitor ownership before reading data', async
 test('worker metrics are aggregated on the protected API endpoint', async () => {
   const track = createWorkerMetrics(redis, metricKey);
   await track('checks_success_total', 42);
+  await track('outbox_lease_reclaimed_total', undefined, 2);
   const api = request(
     createApp({
       checkReadiness: async () => {},
-      metrics: createApiMetrics(redis, [checks], metricKey),
+      metrics: createApiMetrics(redis, [checks], metricKey, pool),
     }),
   );
   await api.get('/health/live').expect(200);
+  await api.get('/phase5-unknown').expect(404);
   const metrics = await api.get('/metrics').expect(200);
   expect(metrics.text).toContain('uptime_checks_success_total 1');
   expect(metrics.text).toContain('uptime_check_duration_ms_sum 42');
-  expect(metrics.text).toContain('uptime_http_requests_total 1');
+  expect(metrics.text).toContain('uptime_http_requests_total 2');
+  expect(metrics.text).toContain('uptime_http_responses_4xx_total 1');
+  expect(metrics.text).toContain('uptime_outbox_lease_reclaimed_total 2');
+  expect(metrics.text).toContain('uptime_outbox_intents{status="pending"}');
   expect(metrics.text).not.toContain(email);
 });
 

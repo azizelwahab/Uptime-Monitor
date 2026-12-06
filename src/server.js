@@ -44,7 +44,7 @@ function start() {
   const server = createApp({
     checkReadiness: readiness.check,
     auth,
-    metrics: createApiMetrics(redis, [queue, alerts]),
+    metrics: createApiMetrics(redis, [queue, alerts], undefined, pool),
     heartbeats: {
       config,
       verifyAccess: auth.verifyAccess,

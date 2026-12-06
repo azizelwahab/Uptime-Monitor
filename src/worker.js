@@ -12,7 +12,7 @@ const {
   startSchedulerReconciliation,
   queueName,
 } = require('./queues/monitors');
-const { alertQueueName, openAlertQueue } = require('./queues/alerts');
+const { alertQueueName } = require('./queues/alerts');
 const { createCheckProcessor } = require('./services/checks');
 const {
   createAlertOutboxDispatcher,
@@ -42,9 +42,11 @@ async function start() {
   const pool = createPool(config);
   const producer = createRedis(config, { producer: true });
   const queue = openMonitorQueue(producer);
+  const record = createWorkerMetrics(producer);
   const outboxDispatcher = createAlertOutboxDispatcher({
     pool,
     redisConnection: producer,
+    record,
   });
   outboxDispatcher.startScheduler();
   const mongo = createMongo(config);
@@ -55,7 +57,6 @@ async function start() {
     30000,
     'rollup.worker',
   );
-  const record = createWorkerMetrics(producer);
   const check = createCheckProcessor({
     pool,
     collection,

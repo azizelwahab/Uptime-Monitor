@@ -10,6 +10,7 @@ function createAlertOutboxDispatcher({
   pool,
   redisConnection,
   queue = openAlertQueue(redisConnection),
+  record = () => {},
 }) {
   const outbox = createAlertOutboxRepository();
 
@@ -20,7 +21,9 @@ function createAlertOutboxDispatcher({
 
   async function dispatchPass({ batchSize = DEFAULT_BATCH_SIZE } = {}) {
     // Reclaim expired leases first
-    await outbox.reclaimStaleLeases(pool, { limit: 100 });
+    const reclaimed = await outbox.reclaimStaleLeases(pool, { limit: 100 });
+    if (reclaimed)
+      void record('outbox_lease_reclaimed_total', undefined, reclaimed);
 
     // Claim a bounded batch of intents with 60s leases
     const claimed = await outbox.claimIntents(pool, {
@@ -99,10 +102,13 @@ function createAlertOutboxDispatcher({
         enqueued = true;
 
         // Mark as dispatched (fenced by claim_token and active lease)
-        if (await outbox.markDispatched(pool, intent_id, claim_token))
+        if (await outbox.markDispatched(pool, intent_id, claim_token)) {
           processed++;
+          void record('outbox_dispatched_total');
+        }
       } catch (error) {
         logger.error('alert.outbox_dispatch', error);
+        void record('outbox_failed_total');
         // Enqueue failure - retry with fenced markFailed only if not yet enqueued
         if (!enqueued) {
           try {
