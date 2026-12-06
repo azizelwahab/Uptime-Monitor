@@ -27,6 +27,9 @@ jobs:
             package-lock.json
             frontend/package-lock.json
 
+      - name: Use the lockfile npm version
+        run: npm install --global npm@11.20.0
+
       - name: Backend install
         run: npm ci
 
