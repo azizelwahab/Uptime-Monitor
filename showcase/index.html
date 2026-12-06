@@ -1,84 +1,262 @@
-﻿<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Uptime Monitor engineering portfolio by Aziz El Wahab">
-<title>Uptime Monitor | Aziz El Wahab</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#0b111b;color:#f1f5f9;font-family:system-ui,sans-serif;line-height:1.65}
-main,nav,footer{max-width:1100px;margin:auto;padding:28px}
-nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #293749}
-a{color:#93c5fd;text-decoration:none}
-a:hover{text-decoration:underline}
-a:focus-visible{outline:2px solid #93c5fd;outline-offset:5px}
-.hero{padding:65px 0}
-h1{font-size:clamp(42px,7vw,80px);line-height:1.1;letter-spacing:-.05em;margin:15px 0}
-h2{margin-top:40px}
-p{color:#94a3b8}
-.tag{color:#93c5fd;font-size:13px;letter-spacing:2px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
-.card{background:#151f2d;border:1px solid #293749;border-radius:10px;padding:24px}
-.number{font-size:36px;font-weight:700;color:#4ade80}
-.button{display:inline-block;background:#93c5fd;color:#0b111b;padding:12px 24px;border-radius:6px;font-weight:600}
-.note{border-left:3px solid #fbbf24;padding:12px 20px;background:#151f2d}
-.stack{display:flex;flex-wrap:wrap;gap:9px}
-.stack span{border:1px solid #293749;padding:7px 12px;border-radius:5px}
-footer{border-top:1px solid #293749;color:#94a3b8}
-</style>
-</head>
-<body>
-<nav>
-<strong>UPTIME MONITOR</strong>
-<a href="https://github.com/azizelwahab/Uptime-Monitor">GitHub</a>
-</nav>
-<main>
-<section class="hero">
-<div class="tag">ENGINEERING PORTFOLIO / V1.0.0</div>
-<h1>Uptime Monitor</h1>
-<p>A self-hosted monitoring platform for HTTP availability,
-latency, incidents and heartbeats.</p>
-<a class="button" href="https://github.com/azizelwahab/Uptime-Monitor">Explore source code</a>
-</section>
-<div class="grid">
-<div class="card"><div class="number">235</div>Automated tests passed</div>
-<div class="card"><div class="number">0</div>Failed or skipped tests</div>
-<div class="card"><div class="number">7</div>Healthy local services at validation</div>
-<div class="card"><div class="number">28</div>Commits scanned for secrets</div>
-</div>
-<h2>Core capabilities</h2>
-<div class="grid">
-<div class="card"><strong>Uptime checks</strong><p>Scheduled HTTP checks and response-time tracking.</p></div>
-<div class="card"><strong>Incident management</strong><p>Failure detection and recovery history.</p></div>
-<div class="card"><strong>Reliable notifications</strong><p>Transactional outbox, retries and signed webhooks.</p></div>
-<div class="card"><strong>Authentication</strong><p>JWT access tokens and refresh-token rotation.</p></div>
-<div class="card"><strong>Heartbeat monitoring</strong><p>Detect missed signals from scheduled jobs.</p></div>
-<div class="card"><strong>Observability</strong><p>Historical analytics and monitoring dashboard.</p></div>
-</div>
-<h2>Architecture</h2>
-<div class="grid">
-<div class="card">React dashboard<br><small>Vite and Nginx</small></div>
-<div class="card">Express API<br><small>Authentication and management</small></div>
-<div class="card">BullMQ worker<br><small>Scheduled checks and alerts</small></div>
-<div class="card">Data layer<br><small>PostgreSQL, MongoDB and Redis</small></div>
-</div>
-<h2>Technology stack</h2>
-<div class="stack">
-<span>Node.js</span><span>Express.js</span><span>React</span>
-<span>PostgreSQL</span><span>MongoDB</span><span>Redis</span>
-<span>BullMQ</span><span>Docker</span><span>Jest</span>
-<span>Supertest</span><span>GitHub Actions</span>
-</div>
-<h2>Deployment status</h2>
-<div class="note">This website is a static portfolio showcase.
-The monitoring application has been verified locally using Docker Compose.
-Hosted monitoring and production email delivery are not yet available.</div>
-<h2>Developer</h2>
-<p>Aziz El Wahab | Computer Science student<br>
-Backend engineering, DevOps and distributed systems.</p>
-<a href="https://github.com/azizelwahab">GitHub</a>
-</main>
-<footer>Uptime Monitor v1.0.0 | Engineering portfolio</footer>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Uptime Monitor engineering portfolio by Aziz El Wahab"
+    />
+    <title>Uptime Monitor | Aziz El Wahab</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #eef2fa;
+        --muted: #a8b5c7;
+        --rule: #354157;
+        --accent: #a9c5ff;
+        --paper: #101318;
+        --surface: #151a22;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.6 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      header,
+      main,
+      footer {
+        max-width: 1150px;
+        margin: auto;
+        padding: 24px clamp(18px, 5vw, 56px);
+      }
+      header nav,
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+      }
+      header nav {
+        justify-content: space-between;
+        border-bottom: 1px solid var(--rule);
+        padding-bottom: 16px;
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 4px;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 4px;
+      }
+      h1,
+      h2,
+      p,
+      figure {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(3rem, 9vw, 6.75rem);
+        line-height: 1.04;
+        letter-spacing: -0.065em;
+      }
+      h2 {
+        font-size: clamp(1.4rem, 4vw, 2rem);
+      }
+      p,
+      figcaption,
+      dd {
+        color: var(--muted);
+      }
+      .hero {
+        display: grid;
+        gap: 20px;
+        padding: 30px 0 42px;
+      }
+      .lead {
+        font-size: clamp(1.15rem, 2.5vw, 1.55rem);
+        max-width: 38ch;
+      }
+      .primary {
+        color: #142139;
+        background: var(--accent);
+        padding: 8px 14px;
+        border-radius: 5px;
+        font-weight: 650;
+        text-decoration: none;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+      }
+      figcaption {
+        font-size: 0.9rem;
+        margin-top: 8px;
+      }
+      .section {
+        margin-top: 40px;
+        border-top: 1px solid var(--rule);
+        padding-top: 20px;
+      }
+      .section p {
+        margin-top: 8px;
+        max-width: 70ch;
+      }
+      .section dl {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 17px 28px;
+        margin: 16px 0;
+      }
+      dt {
+        font-weight: 650;
+      }
+      dd {
+        margin: 3px 0 0;
+      }
+      .checks {
+        padding: 16px 20px;
+        background: var(--surface);
+        border-left: 3px solid var(--accent);
+      }
+      footer {
+        color: var(--muted);
+        margin-top: 24px;
+      }
+      footer div {
+        border-top: 1px solid var(--rule);
+        padding-top: 20px;
+      }
+      @media (max-width: 600px) {
+        .section dl {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Project links">
+        <strong>Uptime Monitor</strong
+        ><a href="https://github.com/azizelwahab/Uptime-Monitor"
+          >GitHub source</a
+        >
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <h1>Uptime Monitor</h1>
+        <p class="lead">
+          Track endpoint availability, scheduled job heartbeats and incident
+          recovery.
+        </p>
+        <div class="links">
+          <a
+            class="primary"
+            href="https://github.com/azizelwahab/Uptime-Monitor"
+            >Explore the code</a
+          >
+          <a href="https://github.com/azizelwahab/Uptime-Monitor/releases"
+            >GitHub releases</a
+          >
+        </div>
+      </section>
+      <figure>
+        <img
+          src="assets/dashboard.png"
+          width="1440"
+          height="1000"
+          alt="Uptime Monitor overview with status totals, heartbeat state and historical response-time charts"
+        />
+        <figcaption>
+          Redesigned application running locally. Historical charts use labelled
+          synthetic fixtures.
+        </figcaption>
+      </figure>
+      <section class="section">
+        <h2>Monitoring and operations</h2>
+        <dl>
+          <div>
+            <dt>HTTP uptime and TLS</dt>
+            <dd>
+              Schedule endpoint checks and inspect observed response times and
+              certificate metadata.
+            </dd>
+          </div>
+          <div>
+            <dt>Incidents</dt>
+            <dd>
+              Trace failure and recovery, including incident duration and check
+              history.
+            </dd>
+          </div>
+          <div>
+            <dt>Heartbeats</dt>
+            <dd>
+              Receive authenticated job signals and detect missed schedules.
+            </dd>
+          </div>
+          <div>
+            <dt>Alerts</dt>
+            <dd>
+              Queue email or signed webhook notifications using transactional
+              capture and retry.
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <section class="section">
+        <h2>Architecture</h2>
+        <p>
+          React calls an Express API. PostgreSQL stores tenant, monitor and
+          outbox state. MongoDB stores check observations. Redis and BullMQ
+          schedule checks and delivery for a separate worker.
+        </p>
+        <p>
+          Docker Compose runs the stack. Jest, Supertest and Chromium verify the
+          application.
+        </p>
+      </section>
+      <section class="section">
+        <h2>Reliability and security</h2>
+        <p>
+          Incident transitions and alert intents share a database transaction.
+          Leases and stable job IDs support recovery after a lost enqueue
+          acknowledgement. Rotating refresh tokens, tenant-scoped queries and
+          outbound target validation protect application boundaries.
+        </p>
+        <p class="checks">
+          <strong>235 automated tests passed locally.</strong> Isolated
+          acceptance included 151 unit tests, 71 integration tests and 13
+          frontend tests. The redesigned application was also checked at six
+          Chromium viewport widths.
+        </p>
+      </section>
+      <section class="section">
+        <h2>Deployment</h2>
+        <p>
+          This is the public portfolio showcase. The functional monitoring stack
+          is available for local Docker Compose use. A public API and
+          continuously running worker are currently unavailable.
+        </p>
+      </section>
+    </main>
+    <footer>
+      <div>
+        Aziz El Wahab ·
+        <a href="https://github.com/azizelwahab">GitHub profile</a>
+      </div>
+    </footer>
+  </body>
 </html>
