@@ -105,11 +105,10 @@ function createHeartbeatRouters({
         'INVALID_HEARTBEAT_TOKEN',
         'Invalid heartbeat credentials',
       );
-    if (transition.incident) {
+    if (transition.incident && dispatchAlert) {
       try {
         await dispatchAlert(transition);
       } catch (error) {
-        // The heartbeat committed. The incident-to-queue crash gap also applies here.
         logger.error('heartbeat.alert_enqueue_failed', error);
       }
     }

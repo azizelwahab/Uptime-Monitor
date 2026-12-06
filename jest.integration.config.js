@@ -6,6 +6,7 @@ module.exports = {
     '<rootDir>/tests/integration/monitors.test.js',
     '<rootDir>/tests/integration/checks.test.js',
     '<rootDir>/tests/integration/alertOutbox.test.js',
+    '<rootDir>/tests/integration/alertOutboxDispatch.test.js',
   ],
   testTimeout: 20000,
 };

@@ -4,8 +4,8 @@ const logger = require('../utils/logger');
 
 const alertQueueName = 'monitor-alerts';
 
-function openAlertQueue(connection) {
-  const queue = new Queue(alertQueueName, { connection });
+function openAlertQueue(connection, options = {}) {
+  const queue = new Queue(alertQueueName, { ...options, connection });
   queue.on('error', (error) => logger.error('alert.queue', error));
   return queue;
 }

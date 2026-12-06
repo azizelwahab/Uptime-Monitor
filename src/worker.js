@@ -12,12 +12,11 @@ const {
   startSchedulerReconciliation,
   queueName,
 } = require('./queues/monitors');
-const {
-  alertQueueName,
-  openAlertQueue,
-  createAlertDispatcher,
-} = require('./queues/alerts');
+const { alertQueueName, openAlertQueue } = require('./queues/alerts');
 const { createCheckProcessor } = require('./services/checks');
+const {
+  createAlertOutboxDispatcher,
+} = require('./services/alertOutboxDispatcher');
 const { createWorkerMetrics } = require('./services/metrics');
 const { runRollups } = require('./repositories/rollups');
 const { createSmtp, createAlertProcessor } = require('./workers/alerts');
@@ -43,7 +42,11 @@ async function start() {
   const pool = createPool(config);
   const producer = createRedis(config, { producer: true });
   const queue = openMonitorQueue(producer);
-  const alertQueue = openAlertQueue(producer);
+  const outboxDispatcher = createAlertOutboxDispatcher({
+    pool,
+    redisConnection: producer,
+  });
+  outboxDispatcher.startScheduler();
   const mongo = createMongo(config);
   const smtp = createSmtp(config);
   const collection = checkResults(mongo, config);
@@ -56,7 +59,6 @@ async function start() {
   const check = createCheckProcessor({
     pool,
     collection,
-    dispatchAlert: createAlertDispatcher(pool, alertQueue),
     record,
   });
   const checks = new Worker(
@@ -109,8 +111,9 @@ async function start() {
         alerts.close(),
         stopReconciliation?.(),
         stopRollups(),
+        outboxDispatcher.stopScheduler(),
       ]);
-      await Promise.all([queue.close(), alertQueue.close()]);
+      await queue.close();
       await Promise.all([pool.end(), mongo.close()]);
       smtp.close();
       rmSync(heartbeatFile, { force: true });

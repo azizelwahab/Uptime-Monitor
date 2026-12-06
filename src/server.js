@@ -16,7 +16,7 @@ const {
   createMonitorScheduler,
 } = require('./queues/monitors');
 const { createApp } = require('./app');
-const { openAlertQueue, createAlertDispatcher } = require('./queues/alerts');
+const { openAlertQueue } = require('./queues/alerts');
 const { createApiMetrics } = require('./services/metrics');
 const logger = require('./utils/logger');
 
@@ -50,7 +50,6 @@ function start() {
       verifyAccess: auth.verifyAccess,
       repository: createHeartbeatRepository(pool, config.MAX_MONITORS_PER_USER),
       scheduler: createMonitorScheduler(pool, queue, redis),
-      dispatchAlert: createAlertDispatcher(pool, alerts),
     },
     alertChannels: {
       verifyAccess: auth.verifyAccess,

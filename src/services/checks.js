@@ -105,7 +105,7 @@ function createCheckProcessor({
     if (check.revision !== monitor.revision)
       return record('checks_skipped_total');
     const transition = await applyCheck(pool, check);
-    if (transition?.incident) await dispatchAlert(transition);
+    if (transition?.incident) await dispatchAlert?.(transition);
   };
 }
 
