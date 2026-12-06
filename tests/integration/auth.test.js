@@ -318,13 +318,21 @@ test('a failed successor insert rolls back the old token revocation and redacts 
   try {
     const result = await failing
       .post(endpoint + '/refresh')
+      .set('X-Request-ID', 'caller-controlled')
       .send({ refreshToken: signedIn.refreshToken })
       .expect(500);
     expect(result.body).toEqual({
       error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
     });
+    const requestId = result.headers['x-request-id'];
+    expect(requestId).toMatch(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
     expect(log.mock.calls.map(([line]) => JSON.parse(line))).toEqual([
-      { level: 'error', event: 'http.request_failed', name: 'Error' },
+      {
+        level: 'error',
+        event: 'http.request_failed',
+        name: 'Error',
+        requestId,
+      },
     ]);
   } finally {
     log.mockRestore();
