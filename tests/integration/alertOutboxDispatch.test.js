@@ -169,3 +169,56 @@ test('redelivery of reclaimed intent after lost acknowledgement does not create 
   const matching = jobs.filter((j) => j.id === intent.intent_id);
   expect(matching).toHaveLength(1);
 });
+
+test.each(['deleted', 'revised', 'disabled'])(
+  'a %s configured channel never becomes a default email',
+  async (change) => {
+    const recipient = await channel(userId, 'email', 'fixture@example.test');
+    const intent = await insert(pool, {
+      channelId: recipient.id,
+      channelRevision: recipient.revision,
+    });
+    const statements = {
+      deleted: 'DELETE FROM alert_channels WHERE id=$1',
+      revised: 'UPDATE alert_channels SET revision=revision+1 WHERE id=$1',
+      disabled: 'UPDATE alert_channels SET enabled=false WHERE id=$1',
+    };
+    await pool.query(statements[change], [recipient.id]);
+
+    expect((await dispatcher.dispatchPass()).processed).toBe(0);
+    expect(await queue.getJob(intent.intent_id)).toBeUndefined();
+    const { rows } = await pool.query(
+      'SELECT status FROM alert_outbox WHERE intent_id=$1',
+      [intent.intent_id],
+    );
+    expect(rows).toEqual([{ status: 'abandoned' }]);
+  },
+);
+
+test('a disconnected Redis producer leaves an intent available for retry', async () => {
+  const intent = await insert();
+  const unavailable = createRedis(parseEnv(), { producer: true });
+  const offlineQueue = openAlertQueue(unavailable, { prefix: queuePrefix });
+  const offlineDispatcher = createAlertOutboxDispatcher({
+    pool,
+    queue: offlineQueue,
+  });
+  try {
+    await offlineQueue.waitUntilReady();
+    unavailable.disconnect();
+    expect((await offlineDispatcher.dispatchPass()).processed).toBe(0);
+    const { rows } = await pool.query(
+      'SELECT status, attempts FROM alert_outbox WHERE intent_id=$1',
+      [intent.intent_id],
+    );
+    expect(rows).toEqual([{ status: 'pending', attempts: 1 }]);
+  } finally {
+    await offlineDispatcher.stopScheduler();
+    unavailable.disconnect();
+  }
+  await makeDue(intent.intent_id);
+  expect((await dispatcher.dispatchPass()).processed).toBe(1);
+  expect((await queue.getJob(intent.intent_id)).data.to).toContain(
+    '@example.test',
+  );
+});

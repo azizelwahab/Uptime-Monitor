@@ -211,6 +211,11 @@ test('transitions after three failures and resolves exactly one incident on reco
   expect(await read()).toMatchObject({ status: 'up', consecutive_failures: 0 });
   const [incident] = await incidents();
   expect(incident.resolved_at).toBeInstanceOf(Date);
+  const { rows: intents } = await pool.query(
+    'SELECT event FROM alert_outbox WHERE incident_id=$1 ORDER BY event',
+    [incident.id],
+  );
+  expect(intents).toEqual([{ event: 'failure' }, { event: 'recovery' }]);
   expect(dispatched.mock.calls.map(([event]) => event.event)).toEqual([
     'failure',
     'recovery',
@@ -719,6 +724,11 @@ test('real watchdog scheduling opens one missed-heartbeat incident and an inboun
       consecutive_failures: 0,
     });
     expect((await incidents())[0].resolved_at).toBeInstanceOf(Date);
+    const { rows: intents } = await pool.query(
+      'SELECT event FROM alert_outbox WHERE incident_id=$1 ORDER BY event',
+      [history[0].id],
+    );
+    expect(intents).toEqual([{ event: 'failure' }, { event: 'recovery' }]);
     const {
       rows: [http],
     } = await pool.query('SELECT status FROM monitors WHERE id=$1', [
