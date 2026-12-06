@@ -1,0 +1,20 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "atomic-capture-alternate",
+      "role": "implementation",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-atomic",
+      "baseCommit": "344949a571787ad488e360fee8d9cafced9e0c18",
+      "approvedForExternalInference": true,
+      "prompt": "Implement ONLY new src/repositories/alertCapture.js. Export async captureAlertIntents(db, {monitor,incident,event}); use caller db transaction, select id/revision/enabled for monitor.user_id, use insertIntent(db,{userId,incidentId,channelId,channelRevision,event}) once for each enabled channel, account fallback only when query returns zero channels. A disabled configured channel suppresses fallback. Propagate query/insert failures. Duplicate insert null is permitted. No credentials or duplicated event payload. Use write_file only for new file; no shell. The host will wire the two call sites.",
+      "sourceFiles": [
+        "src/repositories/alertOutbox.js",
+        "src/queues/alerts.js"
+      ],
+      "allowedModifications": ["src/repositories/alertCapture.js"],
+      "requireChanges": true
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "baseCommit": "4f4daeb44df7571629f43a9864ad153dfe1f0ba3",
+      "approvedForExternalInference": true,
+      "id": "outbox-observability",
+      "role": "implementation",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-observability",
+      "sourceFiles": [
+        "src/services/metrics.js",
+        "src/services/alertOutboxDispatcher.js",
+        "src/server.js",
+        "src/worker.js"
+      ],
+      "allowedModifications": ["src/services/metrics.js"],
+      "requireChanges": true,
+      "prompt": "Use file tools only. Edit only metrics.js to accept optional pool as fourth parameter of createApiMetrics(redis,queues,key,pool); expose fixed outbox status counts (pending, claimed, failed, dispatched, abandoned) read via SQL; protect existing loopback guard; add 4xx and 5xx HTTP counters from response.statusCode; add fixed allowlisted worker outbox dispatch/retry/lease counters to metric output. Preserve existing API behavior and metric names, never label users/URLs. Host wires pool and record calls. Keep compact."
+    },
+    {
+      "baseCommit": "4f4daeb44df7571629f43a9864ad153dfe1f0ba3",
+      "approvedForExternalInference": true,
+      "id": "reproducible-local-benchmark",
+      "role": "implementation",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-benchmark",
+      "sourceFiles": ["README.md", "src/routes/auth.js"],
+      "allowedModifications": ["scripts/phase5-benchmark.js"],
+      "requireChanges": true,
+      "prompt": "Write ONLY scripts/phase5-benchmark.js with Node built-in fetch/performance/crypto. Accept explicit loopback isolated origin and small duration/concurrency limits (default 10s,4 clients), reject all non-loopback and cross-origin redirects, register/login one synthetic test account with random credentials never logged, measure authenticated GET monitor list and readiness using bounded concurrent loops and abort timeouts. Emit measured count/RPS/errors/p50/p95/p99. No shell. Keep source under 110 lines."
+    },
+    {
+      "baseCommit": "4f4daeb44df7571629f43a9864ad153dfe1f0ba3",
+      "approvedForExternalInference": true,
+      "id": "frontend-accessibility",
+      "role": "frontend",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-frontend",
+      "sourceFiles": [
+        "frontend/src/main.jsx",
+        "frontend/src/pages/dashboard.jsx"
+      ],
+      "allowedModifications": [
+        "frontend/src/main.jsx",
+        "frontend/src/pages/dashboard.jsx"
+      ],
+      "prompt": "Read only the approved frontend files, and fix at most one concrete evidenced keyboard or accessible-name issue if present. Preserve auth, API, layout and analytics. Avoid aesthetic changes. No shell commands. If no concrete defect exists make no changes; report exact element and proposed verification."
+    }
+  ]
+}

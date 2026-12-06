@@ -1,0 +1,21 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "outbox-dispatch-correction",
+      "role": "implementation",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-dispatch",
+      "baseCommit": "b3a42ed005ee31a908122e9bfb1c91ef75fcdf6b",
+      "approvedForExternalInference": true,
+      "sourceFiles": [
+        "src/services/alertOutboxDispatcher.js",
+        "src/repositories/alertOutbox.js",
+        "src/workers/alerts.js"
+      ],
+      "allowedModifications": ["src/services/alertOutboxDispatcher.js"],
+      "requireChanges": true,
+      "prompt": "Use read_file and write_file only. Correct the single dispatcher source file. Never select or enqueue destination or signing_secret for configured channels: select 1 and queue only {channelId,channelRevision,userId}, since worker resolves credentials. For default fallback revalidate zero configured channels in email lookup. Use intent_id directly as queue job ID. Track whether queue.add succeeded; once successful, never call markFailed if acknowledgement fails (leave for lease recovery). Make scheduler start idempotent even during the first pass; graceful stop waits for active pass, prevents any further poll, closes queue even if pass rejects. Avoid high-cardinality or private logging. Keep interface intact. Write source only, no commands or tests. Reply under 20 words."
+    }
+  ]
+}

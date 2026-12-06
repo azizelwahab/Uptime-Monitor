@@ -1,0 +1,21 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "dispatch-real-fixture",
+      "role": "qa",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-dispatch-tests",
+      "baseCommit": "ca630a9970408db6a2cc9c15709aed0863ddefcd",
+      "approvedForExternalInference": true,
+      "prompt": "Write ONLY tests/integration/alertOutboxDispatch.test.js with the real foundation Postgres schema-fixture pattern and local Redis (use unique BullMQ prefix or only remove specific test jobs; never FLUSH). Test a configured webhook enqueue omits destination/signing secret and uses the stable intent ID, and redelivery of a reclaimed intent after lost acknowledgement does not create a second job. Use real createAlertOutboxDispatcher, DB and queue. If Redis outage not possible in one small file, omit it. No shell calls, only read_file/write_file, host runs tests. Keep it under 140 lines.",
+      "sourceFiles": [
+        "tests/integration/alertOutbox.test.js",
+        "src/services/alertOutboxDispatcher.js",
+        "src/repositories/alertOutbox.js"
+      ],
+      "allowedModifications": ["tests/integration/alertOutboxDispatch.test.js"],
+      "requireChanges": true
+    }
+  ]
+}

@@ -15,7 +15,11 @@ BullMQ 5.81.6 generates a job ID in the form `repeat:monitor-<uuid>:<millisecond
 
 The worker rejects revision mismatches and deleted monitors before probing and rechecks inside a locked PostgreSQL transaction. When delivery repeats after MongoDB persisted telemetry, the worker reuses its canonical result. The evaluator rejects timestamps at or before the last processed occurrence. An older completion may appear in history while leaving current status unchanged. A state transition and its incident update commit together.
 
-After commit, state changes enqueue email jobs with deterministic incident, recipient and event IDs. SMTP retries temporary errors with exponential backoff. An ambiguous SMTP acknowledgement can duplicate physical delivery. A crash between SQL commit and queue insertion can lose the alert. A future outbox would store alert intent in the SQL transaction and dispatch it separately.
+## Transactional outbox
+
+Alert intent is captured in the same PostgreSQL transaction that opens or resolves an HTTP or heartbeat incident. A claim gets a UUID token and lease expiry. That token fences queue acknowledgement, retry and abandonment. A crash leaves the row claimed until its lease expires. Reclaiming gives it a delayed retry or marks it failed when the attempt budget is exhausted.
+
+The dispatcher claims up to 10 rows per pass, uses 60-second leases and polls every five seconds. A configured channel must still exist, be owned by the user, match the stored revision and be enabled. The account email fallback is available only when the account has zero configured channels. A stable BullMQ job ID deduplicates replay while the original job remains in Redis. Queue acceptance and successful email or webhook delivery are distinct events. An ambiguous SMTP acknowledgement can still duplicate physical delivery. See [Backup and recovery](RECOVERY.md).
 
 ## Heartbeats and rollups
 

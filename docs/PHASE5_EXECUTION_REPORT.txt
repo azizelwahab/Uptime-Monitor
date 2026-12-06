@@ -13,16 +13,22 @@ Phase 5.2A — VERIFIED FOUNDATION
 - The isolated Compose backend integration suite passed all 64 tests, including migration repeatability.
 - Commit 344949a. Independent review is queued.
 
-Phase 5.2B — RUNNING
+Phase 5.2B — IMPLEMENTED
 - The 5.2B/C archive was absent from the approved locations searched.
 - Scoped atomic capture assignment and independent foundation test review run through ai-team.
 - Stopped the initial Codex Free capture assignment after unsupported shell searches and stalled output. It produced no capture module. The host queue continued to the independent assignments.
+- Gemini CLI produced the capture helper. Host edits connected both transactional paths and made per-transaction database calls sequential.
+- Commit 2deadc2. Existing unit and isolated integration regression suites returned 151 and 64 passes. Production inline dispatch removal and new crash/replay evidence are under Phase 5.2C/D.
 
-Phase 5.2C — PENDING
-- Dispatcher implementation and focused foundation security review follow on the same free-only host queue.
+Phase 5.2C/D — IMPLEMENTED / VERIFICATION IN PROGRESS
+- Gemini generated the dispatcher. The first draft would have passed webhook secrets to Redis. It stayed in the agent worktree. A corrected snapshot removed credential data and separated queue ACK failures.
+- Host verified and corrected remaining default-email suppression and first-poll overlap defects. Production uses the worker outbox dispatcher. The old helper is retained for existing delivery regressions pending direct replacement-path acceptance.
+- A scoped Gemini real PostgreSQL and Redis test assignment is running independently of the candidate stack startup.
+- Claude reviewed the foundation. Claims of externally reachable SQL interpolation and unbounded retries were not substantiated by the private helper call sites, constant bounds and real PostgreSQL tests. Security acceptance for the full candidate remains pending.
+- Gemini identified minor test precision gaps for queue ordering and exact backoff seconds. Same-recipient failure-before-recovery and retry exhaustion are tested.
 
-Phase 5.2D and 5.3–5.10 — PENDING
-- Integration, reliability, observability, CI, frontend, performance, recovery, security, documentation and release gates remain pending.
+Phase 5.3–5.10 — PENDING / INDEPENDENT CHECKS IN PROGRESS
+- The local acceptance PowerShell procedure was drafted for isolated Compose projects. The GitHub CI assignment is queued after dispatcher tests. Frontend tests, build and candidate startup are running.
 
 Gateways: FreeLLMAPI primary, verified OmniRoute fallback.
 No v1.0.0 tag or push has been made.

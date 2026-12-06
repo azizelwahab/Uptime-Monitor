@@ -1,0 +1,22 @@
+x-production: &production
+  env_file: !override
+    - ${UPTIME_PRODUCTION_ENV_FILE:?Set UPTIME_PRODUCTION_ENV_FILE}
+  environment:
+    NODE_ENV: production
+    SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+    SMTP_PORT: ${SMTP_PORT:?Set SMTP_PORT}
+    SMTP_SECURE: ${SMTP_SECURE:?Set SMTP_SECURE}
+
+services:
+  migrate:
+    <<: *production
+    depends_on: !override
+      postgres: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+  api:
+    <<: *production
+  worker:
+    <<: *production
+  mailpit:
+    profiles: [local-fixtures]

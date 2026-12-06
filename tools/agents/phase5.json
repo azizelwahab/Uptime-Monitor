@@ -22,9 +22,7 @@
       "branch": "agent/antigravity",
       "baseCommit": "45bb43447510140e12de517b4c75df2e8799ff03",
       "approvedForExternalInference": true,
-      "dependsOn": [
-        "phase5-scope"
-      ],
+      "dependsOn": ["phase5-scope"],
       "prompt": "Review the approved Phase 4 dashboard files. Propose up to three Phase 5 usability or accessibility improvements with concrete browser acceptance checks. Leave files unchanged and do not run terminal commands.",
       "sourceFiles": [
         "frontend/src/pages/dashboard.jsx",
@@ -38,9 +36,7 @@
       "branch": "agent/claude",
       "baseCommit": "45bb43447510140e12de517b4c75df2e8799ff03",
       "approvedForExternalInference": true,
-      "dependsOn": [
-        "phase5-frontend"
-      ],
+      "dependsOn": ["phase5-frontend"],
       "prompt": "Independently assess Phase 5 readiness from the approved Phase 4 baseline. Return evidence-backed release risks and a short regression test checklist. Leave files unchanged.",
       "sourceFiles": [
         "README.md",

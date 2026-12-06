@@ -1,0 +1,22 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "outbox-architecture-docs",
+      "role": "documentation",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-docs",
+      "baseCommit": "8685ae95cb38fbb55ae90c9935a6618cf20fce61",
+      "approvedForExternalInference": true,
+      "prompt": "Use read_file/write_file or replace only. Update just docs/ARCHITECTURE.md with a concise transactional outbox section based on committed code: four transitions atomically capture intents, PostgreSQL leases/fencing, bounded polling, stable BullMQ IDs, configured recipient revalidation and account fallback suppression. Distinguish Redis enqueue from external delivery; no exactly-once claim. Link RECOVERY.md. Preserve existing wording elsewhere. No shell.",
+      "sourceFiles": [
+        "docs/ARCHITECTURE.md",
+        "docs/RECOVERY.md",
+        "src/repositories/alertOutbox.js",
+        "src/services/alertOutboxDispatcher.js"
+      ],
+      "allowedModifications": ["docs/ARCHITECTURE.md"],
+      "requireChanges": true
+    }
+  ]
+}
