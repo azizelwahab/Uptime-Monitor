@@ -1,0 +1,38 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "outbox-dispatch-service",
+      "role": "implementation",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-dispatch",
+      "baseCommit": "344949a571787ad488e360fee8d9cafced9e0c18",
+      "approvedForExternalInference": true,
+      "sourceFiles": [
+        "src/repositories/alertOutbox.js",
+        "src/queues/alerts.js",
+        "src/workers/alerts.js",
+        "src/utils/logger.js"
+      ],
+      "allowedModifications": [
+        "src/services/alertOutboxDispatcher.js",
+        "tests/unit/alertOutboxDispatcher.test.js"
+      ],
+      "requireChanges": true,
+      "prompt": "Implement new CommonJS outbox dispatcher service and focused Jest tests only. Export a single-pass dispatcher and start/stop scheduler. Reclaim leases, claim bounded rows with 60s leases, process serially or use a low bounded batch so leases do not expire during normal queue calls. Resolve recipients at dispatch, validate channel owner/revision/enabled and abandon stale or deleted configured channels; fallback only for null channel and no configured channels, then query account email. Keep queue payload compatible with alert worker, reuse intent_id as deterministic BullMQ job ID; preserve same BullMQ retries/backoff/retention. Retry enqueue failures with fenced markFailed. If Redis accepted but markDispatched fails, leave claimed for lease recovery. No overlap polling, stop awaits active pass, redact diagnostics. Write concise focused tests. Use file tools only."
+    },
+    {
+      "id": "outbox-foundation-independent-security",
+      "role": "reviewer",
+      "mode": "claude-review",
+      "branch": "agent/claude",
+      "baseCommit": "344949a571787ad488e360fee8d9cafced9e0c18",
+      "approvedForExternalInference": true,
+      "prompt": "Read-only focused defensive correctness review of committed outbox foundation. Report only evidenced critical/high defects in tenant ownership, fenced claims and retry behavior. Exact file line and safe regression test. No exploit or reproduction instructions.",
+      "sourceFiles": [
+        "migrations/010_alert_outbox.sql",
+        "src/repositories/alertOutbox.js"
+      ]
+    }
+  ]
+}

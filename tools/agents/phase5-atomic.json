@@ -1,0 +1,40 @@
+{
+  "freeOnly": true,
+  "tasks": [
+    {
+      "id": "atomic-intent-capture",
+      "role": "lead",
+      "mode": "codex-free",
+      "branch": "agent/phase5-atomic",
+      "baseCommit": "344949a571787ad488e360fee8d9cafced9e0c18",
+      "approvedForExternalInference": true,
+      "prompt": "Implement only atomic capture for all four incident transitions. Export captureAlertIntents(db,transition) from a new repository file. Use same transaction client from applyCheck and receive; call only when an incident row exists. Query current alert_channels for user, enabled explicit recipients only, fallback only if zero channels. Use insertIntent with exact user/incident/channel/revision/event contract; abort transaction on unexpected missing/unsuccessful insertion. Preserve old direct enqueue temporarily until dispatcher integration. Allowed source reads and file edits only. For PowerShell file writes use a SINGLE-quoted here-string to preserve SQL parameter markers. No Git/builds. Host verifies. Brief summary.",
+      "sourceFiles": [
+        "src/repositories/incidents.js",
+        "src/repositories/heartbeats.js",
+        "src/queues/alerts.js",
+        "src/repositories/alertOutbox.js",
+        "src/repositories/transaction.js"
+      ],
+      "allowedModifications": [
+        "src/repositories/incidents.js",
+        "src/repositories/heartbeats.js",
+        "src/repositories/alertCapture.js"
+      ],
+      "requireChanges": true
+    },
+    {
+      "id": "phase5a-independent-test-review",
+      "role": "qa",
+      "mode": "gemini-free",
+      "branch": "agent/phase5-qa",
+      "baseCommit": "344949a571787ad488e360fee8d9cafced9e0c18",
+      "approvedForExternalInference": true,
+      "prompt": "Read these accepted foundation files. Inspect real PostgreSQL test coverage for claims, ownership, fencing, retry, secret exclusion, and ordering. Report only 2 substantiated gaps, with file/line and proposed tests, or say none. Read-only.",
+      "sourceFiles": [
+        "src/repositories/alertOutbox.js",
+        "tests/integration/alertOutbox.test.js"
+      ]
+    }
+  ]
+}

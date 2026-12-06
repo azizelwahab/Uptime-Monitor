@@ -1,0 +1,28 @@
+UPTIME MONITOR — PHASE 5 EXECUTION
+
+Final status: In progress. The existing v0.4.0 release remains the stable baseline.
+Candidate branch: phase5/integration
+Local application: http://127.0.0.1:8080
+Public deployment: None.
+
+Phase 5.2A — VERIFIED FOUNDATION
+- Recovered uptime-outbox-phase5a.zip from Downloads and inspected its five files.
+- Main had no foundation changes. The existing development database recorded migrations through 009.
+- Imported the package on the isolated candidate. Preserved the earlier agent draft and untracked main files.
+- Passed JavaScript syntax, 13 foundation unit tests, and 10 real PostgreSQL tests against disposable PostgreSQL 16.
+- The isolated Compose backend integration suite passed all 64 tests, including migration repeatability.
+- Commit 344949a. Independent review is queued.
+
+Phase 5.2B — RUNNING
+- The 5.2B/C archive was absent from the approved locations searched.
+- Scoped atomic capture assignment and independent foundation test review run through ai-team.
+- Stopped the initial Codex Free capture assignment after unsupported shell searches and stalled output. It produced no capture module. The host queue continued to the independent assignments.
+
+Phase 5.2C — PENDING
+- Dispatcher implementation and focused foundation security review follow on the same free-only host queue.
+
+Phase 5.2D and 5.3–5.10 — PENDING
+- Integration, reliability, observability, CI, frontend, performance, recovery, security, documentation and release gates remain pending.
+
+Gateways: FreeLLMAPI primary, verified OmniRoute fallback.
+No v1.0.0 tag or push has been made.
