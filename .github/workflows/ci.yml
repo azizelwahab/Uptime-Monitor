@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test-audit:
+    name: Lint, Test, Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Backend install
+        run: npm ci
+
+      - name: Frontend install
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Backend lint
+        run: npm run lint
+
+      - name: Backend format check
+        run: npm run format:check
+
+      - name: Backend unit tests
+        run: npm test
+
+      - name: Frontend tests
+        working-directory: ./frontend
+        run: npm test
+
+      - name: Frontend build
+        working-directory: ./frontend
+        run: npm run build
+
+      - name: Backend npm audit
+        run: npm audit --audit-level=high
+
+      - name: Frontend npm audit
+        working-directory: ./frontend
+        run: npm audit --audit-level=high
+
+      - name: Credential scan
+        run: |
+          status=0
+          git grep -IqE -e '-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----|AIza[A-Za-z0-9_-]{35}|gh[pousr]_[A-Za-z0-9]{25,}|sk-(or-v1|ant|proj)-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}' || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "::error::Potential credential found in tracked files"
+            exit 1
+          fi
+
+  integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: lint-test-audit
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Copy env.example to .env
+        run: cp .env.example .env
+
+      - name: Docker Compose up (build)
+        run: |
+          PROJECT_NAME=ci-${{ github.run_id }}
+          docker compose -p "$PROJECT_NAME" config --quiet
+          docker compose -p "$PROJECT_NAME" build
+
+      - name: Docker Compose run integration tests
+        run: |
+          PROJECT_NAME=ci-${{ github.run_id }}
+          docker compose -p "$PROJECT_NAME" run --rm api npm run test:integration
