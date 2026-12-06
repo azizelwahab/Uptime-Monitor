@@ -55,16 +55,13 @@ function Status({ monitor }) {
   return <span className={'badge ' + (statusTone[health] ?? '')}>{label}</span>;
 }
 
-function StatusCards({ monitors }) {
+function StatusSummary({ monitors }) {
   const counts = summarizeMonitors(monitors);
   return (
-    <dl
-      aria-label="Monitor totals"
-      className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-    >
+    <dl aria-label="Monitor totals" className="status-summary">
       {[['total', 'Total monitors'], ...Object.entries(statusLabels)].map(
         ([key, label]) => (
-          <div className="panel" key={key}>
+          <div key={key}>
             <dt className="muted text-sm">{label}</dt>
             <dd
               className={
@@ -342,13 +339,25 @@ export function DashboardPage() {
   return (
     <div className="page">
       <header className="page-header">
-        <h1>Overview</h1>
+        <div>
+          <h1>Overview</h1>
+          {query.dataUpdatedAt > 0 && (
+            <p className="muted small">
+              {query.isFetching ? 'Refreshing…' : 'Last refreshed '}
+              {!query.isFetching && (
+                <time dateTime={new Date(query.dataUpdatedAt).toISOString()}>
+                  {new Date(query.dataUpdatedAt).toLocaleTimeString()}
+                </time>
+              )}
+            </p>
+          )}
+        </div>
         <Link className="btn btn-primary" to="/monitors">
           Manage monitors
         </Link>
       </header>
       <State query={query}>
-        <StatusCards monitors={monitors} />
+        <StatusSummary monitors={monitors} />
         {monitor ? (
           <>
             <MonitorObservations monitors={monitors} />

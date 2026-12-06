@@ -1,26 +1,30 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-canvas: #0a101a;
-  --color-panel: #111a28;
-  --color-accent: #4bd6f4;
-  --color-muted: #9baec6;
+  --color-canvas: #101318;
+  --color-panel: #151a22;
+  --color-accent: #9dbdff;
+  --color-muted: #a8b5c7;
 }
 
 :root {
   color-scheme: dark;
   font-family: Inter, 'Segoe UI', system-ui, sans-serif;
-  color: #ecf3ff;
-  background: #0a101a;
-  --canvas: #0a101a;
-  --surface: #111a28;
-  --surface-raised: #172336;
-  --border: #23334b;
-  --muted: #9baec6;
-  --accent: #4bd6f4;
+  font-variant-numeric: tabular-nums;
+  color: #eef2fa;
+  background: #101318;
+  --canvas: #101318;
+  --surface: #151a22;
+  --surface-raised: #1c2430;
+  --border: #2b3442;
+  --muted: #a8b5c7;
+  --accent: #9dbdff;
   --good: #65dfb3;
   --bad: #ff9d9f;
   --warning: #f5c479;
+  --focus: #a9c5ff;
+  --radius: 6px;
+  --space: 8px;
 }
 
 body {
@@ -32,7 +36,7 @@ a {
   color: var(--accent);
 }
 a:hover {
-  color: #a0efff;
+  color: #c5d7ff;
 }
 a,
 button,
@@ -42,7 +46,7 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 :focus-visible {
-  outline: 2px solid #7de2ff;
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
 button:disabled {
@@ -96,13 +100,13 @@ small,
   position: sticky;
   top: 0;
   height: 100vh;
-  background: #0e1623;
+  background: #141922;
   border-right: 1px solid var(--border);
   padding: 22px 14px;
 }
 .sidebar-brand {
   display: block;
-  color: #ecf3ff;
+  color: #eef2fa;
   padding: 0 7px;
   margin-bottom: 35px;
 }
@@ -120,9 +124,9 @@ small,
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: #16344d;
+  background: #212e48;
   color: var(--accent);
-  border: 1px solid #28546e;
+  border: 1px solid #3f5680;
 }
 .sidebar nav {
   display: grid;
@@ -132,6 +136,7 @@ small,
   display: flex;
   align-items: center;
   gap: 11px;
+  min-height: 44px;
   padding: 10px 11px;
   color: #aabbd1;
   font-size: 0.91rem;
@@ -139,13 +144,13 @@ small,
   border: 1px solid transparent;
 }
 .nav-link:hover {
-  background: #162336;
+  background: #1c2430;
   color: #fff;
 }
 .nav-link.active {
-  background: #162c42;
-  border-color: #244562;
-  color: #9be6ff;
+  background: #212e48;
+  border-color: #3f5680;
+  color: #c6d8ff;
 }
 .workspace {
   min-width: 0;
@@ -157,7 +162,7 @@ small,
   justify-content: space-between;
   gap: 14px;
   padding: 12px clamp(16px, 3vw, 38px);
-  background: #0d1420;
+  background: #141922;
   border-bottom: 1px solid var(--border);
 }
 .breadcrumb {
@@ -203,7 +208,7 @@ small,
 .page {
   display: grid;
   align-content: start;
-  gap: 20px;
+  gap: calc(var(--space) * 3);
   min-width: 0;
 }
 .page-header,
@@ -224,7 +229,7 @@ small,
   min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: var(--radius);
   padding: clamp(14px, 2vw, 23px);
 }
 .panel > h2:first-child {
@@ -236,11 +241,11 @@ small,
   justify-content: center;
   gap: 7px;
   width: fit-content;
-  min-height: 36px;
+  min-height: 40px;
   padding: 7px 12px;
   border-radius: 8px;
   border: 1px solid #31435b;
-  background: #172438;
+  background: #1c2430;
   color: #e9f3ff;
   font-size: 0.87rem;
   font-weight: 600;
@@ -248,17 +253,17 @@ small,
   cursor: pointer;
 }
 .btn:hover:not(:disabled) {
-  background: #21334d;
+  background: #29374b;
   color: white;
 }
 .btn-primary {
-  background: #46cbed;
-  border-color: #67d8f4;
-  color: #062235;
+  background: #9dbdff;
+  border-color: #9dbdff;
+  color: #142139;
 }
 .btn-primary:hover:not(:disabled) {
-  background: #93eaff;
-  color: #052135;
+  background: #c5d7ff;
+  color: #142139;
 }
 .btn-danger {
   color: var(--bad);
@@ -275,11 +280,11 @@ select,
 textarea {
   width: 100%;
   color: #eef4ff;
-  background: #0d1625;
-  border: 1px solid #34475e;
+  background: #111720;
+  border: 1px solid #62748d;
   padding: 9px 10px;
   border-radius: 7px;
-  min-height: 39px;
+  min-height: 44px;
 }
 input[type='checkbox'] {
   accent-color: var(--accent);
@@ -314,6 +319,9 @@ fieldset {
 .table td {
   font-size: 0.88rem;
 }
+.table tbody tr:hover {
+  background: var(--surface-raised);
+}
 .table tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -323,7 +331,7 @@ fieldset {
   gap: 5px;
   border: 1px solid #334963;
   background: #1b2a3f;
-  border-radius: 99px;
+  border-radius: 4px;
   padding: 3px 9px;
   font-size: 0.77rem;
   white-space: nowrap;
@@ -365,18 +373,17 @@ fieldset {
   place-items: center;
   padding: 28px 16px;
   min-height: 100vh;
-  background: radial-gradient(ellipse at 50% 0%, #172d46 0%, #0a101a 60%);
+  background: var(--canvas);
 }
 .auth-stage {
   width: min(100%, 435px);
 }
 .auth-brand {
-  margin-bottom: 18px;
-  text-align: center;
+  margin-bottom: calc(var(--space) * 3);
 }
 .auth-panel {
   padding: clamp(22px, 5vw, 36px);
-  box-shadow: 0 24px 86px #020610a0;
+  border-top: 2px solid var(--accent);
 }
 .auth-panel > p {
   margin: 9px 0 23px;
@@ -397,6 +404,43 @@ fieldset {
   min-height: 34px;
 }
 
+.password-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space);
+}
+.collection-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space);
+  max-width: 520px;
+  margin-bottom: calc(var(--space) * 2);
+}
+.status-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.status-summary > div {
+  min-width: 0;
+  padding: calc(var(--space) * 2);
+}
+.status-summary > div + div {
+  border-inline-start: 1px solid var(--border);
+}
+@media (max-width: 1024px) {
+  .status-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .status-summary > div:nth-child(4) {
+    border-inline-start: 0;
+  }
+  .status-summary > div:nth-child(n + 4) {
+    border-top: 1px solid var(--border);
+  }
+}
 @media (max-width: 760px) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -413,13 +457,13 @@ fieldset {
     margin-bottom: 9px;
   }
   .sidebar nav {
-    display: flex;
-    flex-wrap: wrap;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .nav-link {
-    padding: 7px 8px;
+    min-height: 44px;
+    padding: 7px 5px;
     gap: 5px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
   }
   .nav-link svg {
     width: 14px;
@@ -442,5 +486,15 @@ fieldset {
   }
   .account-email {
     max-width: 58vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

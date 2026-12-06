@@ -60,6 +60,7 @@ function AuthPage({ registering = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [created, setCreated] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   if (user) return <Navigate to="/" replace />;
 
   async function submit(event) {
@@ -109,7 +110,7 @@ function AuthPage({ registering = false }) {
             {created
               ? 'Sign in with your new credentials.'
               : registering
-                ? 'Use your email to set up a local monitoring account.'
+                ? 'Create an account to manage your monitors.'
                 : 'Access your monitors, incidents, and analytics.'}
           </p>
           {created ? (
@@ -138,20 +139,31 @@ function AuthPage({ registering = false }) {
                   maxLength={254}
                 />
               </label>
-              <label className="field">
-                Password
-                <input
-                  required
-                  type="password"
-                  name="password"
-                  minLength={registering ? 12 : 1}
-                  maxLength={72}
-                  autoComplete={
-                    registering ? 'new-password' : 'current-password'
-                  }
-                  aria-describedby={registering ? 'password-help' : undefined}
-                />
-              </label>
+              <div className="field">
+                <label htmlFor="password">Password</label>
+                <div className="password-field">
+                  <input
+                    id="password"
+                    required
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    minLength={registering ? 12 : 1}
+                    maxLength={72}
+                    autoComplete={
+                      registering ? 'new-password' : 'current-password'
+                    }
+                    aria-describedby={registering ? 'password-help' : undefined}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-controls="password"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'} password
+                  </button>
+                </div>
+              </div>
               {registering && (
                 <p id="password-help" className="muted small">
                   At least 12 characters and at most 72 UTF-8 bytes.

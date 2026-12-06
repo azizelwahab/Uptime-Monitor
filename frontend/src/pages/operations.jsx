@@ -400,11 +400,23 @@ function MonitorCollection({ heartbeat = false }) {
   );
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState(null);
+  const [search, setSearch] = useState('');
+  const [healthFilter, setHealthFilter] = useState('');
   const action = useAction();
   const rows =
     list.data?.monitors.filter(
       (monitor) => !heartbeat || monitor.kind === 'heartbeat',
     ) ?? [];
+  const searchTerm = search.trim().toLowerCase();
+  const visibleRows = rows.filter(
+    (monitor) =>
+      (!healthFilter ||
+        (monitor.enabled ? monitor.status : 'paused') === healthFilter) &&
+      (!searchTerm ||
+        [monitor.name, monitor.url].some((value) =>
+          value?.toLowerCase().includes(searchTerm),
+        )),
+  );
   const prefix = heartbeat ? 'Heartbeat' : 'Monitor';
 
   function create(body) {
@@ -464,6 +476,33 @@ function MonitorCollection({ heartbeat = false }) {
         </section>
       )}
       <section className="panel">
+        {rows.length > 0 && (
+          <div className="collection-filters">
+            <label className="field">
+              Search this page
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Name or endpoint"
+              />
+            </label>
+            <label className="field">
+              Status
+              <select
+                value={healthFilter}
+                onChange={(event) => setHealthFilter(event.target.value)}
+              >
+                <option value="">All statuses</option>
+                <option value="up">Up</option>
+                <option value="failing">Failing</option>
+                <option value="down">Down</option>
+                <option value="paused">Paused</option>
+                <option value="unknown">Unknown</option>
+              </select>
+            </label>
+          </div>
+        )}
         <State
           query={list}
           empty={
@@ -480,7 +519,7 @@ function MonitorCollection({ heartbeat = false }) {
                 : ['Name', 'Kind', 'Status', 'Interval', 'Actions']
             }
           >
-            {rows.map((monitor) => (
+            {visibleRows.map((monitor) => (
               <tr key={monitor.id}>
                 <td>
                   <Link
@@ -518,6 +557,11 @@ function MonitorCollection({ heartbeat = false }) {
               </tr>
             ))}
           </Table>
+          {!visibleRows.length && (
+            <p className="muted pt-4" role="status">
+              No matches on this page.
+            </p>
+          )}
         </State>
         <Paginate
           offset={offset}
